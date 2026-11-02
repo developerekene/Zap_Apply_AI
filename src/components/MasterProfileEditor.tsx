@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileText, Upload, Sparkles, Plus, Trash2, CheckCircle2, Edit3, Shield, Award, Briefcase, GraduationCap, Code, AlertCircle, FileCheck, RefreshCw, ArrowRight, Search } from 'lucide-react';
+import { FileText, Upload, Sparkles, Plus, Trash2, CheckCircle2, Edit3, Shield, Award, Briefcase, GraduationCap, Code, AlertCircle, FileCheck, RefreshCw, ArrowRight, Search, Lock, LogIn } from 'lucide-react';
 import { ResumeData, ExperienceItem, EducationItem, ProjectItem } from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
 
@@ -16,6 +16,8 @@ interface MasterProfileEditorProps {
   isParsing: boolean;
   onResetProfile?: () => void;
   onGoToJobs?: () => void;
+  isAuthenticated?: boolean;
+  onOpenAuthModal?: (mode?: 'login' | 'signup') => void;
 }
 
 const formatFileSize = (bytes?: number): string => {
@@ -31,7 +33,9 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   onParseResumeRawText,
   isParsing,
   onResetProfile,
-  onGoToJobs
+  onGoToJobs,
+  isAuthenticated = false,
+  onOpenAuthModal
 }) => {
   const [rawTextModal, setRawTextModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
@@ -50,6 +54,10 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   // Handle PDF/Image/Doc file upload
   const handlePdfFileUpload = (file: File) => {
     if (!file) return;
+    if (!isAuthenticated) {
+      if (onOpenAuthModal) onOpenAuthModal('login');
+      return;
+    }
     setClearedAlert(false);
     setRawTextModal(false);
 
@@ -90,6 +98,11 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAuthenticated) {
+      if (onOpenAuthModal) onOpenAuthModal('login');
+      e.target.value = '';
+      return;
+    }
     const file = e.target.files?.[0];
     if (file) handlePdfFileUpload(file);
     e.target.value = '';
@@ -98,6 +111,10 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
+    if (!isAuthenticated) {
+      if (onOpenAuthModal) onOpenAuthModal('login');
+      return;
+    }
     const file = e.dataTransfer.files?.[0];
     if (file) handlePdfFileUpload(file);
   };
@@ -105,6 +122,10 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   // Handle parse submission from text modal
   const handleStartParseText = async () => {
     if (!pasteText.trim()) return;
+    if (!isAuthenticated) {
+      if (onOpenAuthModal) onOpenAuthModal('login');
+      return;
+    }
     setClearedAlert(false);
     await onParseResumeRawText({
       rawText: pasteText,
@@ -247,7 +268,13 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               id="btn-open-parser-modal"
-              onClick={() => setRawTextModal(true)}
+              onClick={() => {
+                if (!isAuthenticated && onOpenAuthModal) {
+                  onOpenAuthModal('login');
+                } else {
+                  setRawTextModal(true);
+                }
+              }}
               className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs transition-all shadow-md shadow-indigo-600/20 shrink-0 cursor-pointer"
             >
               <Upload className="w-4 h-4" />
@@ -265,6 +292,33 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Auth Gate Banner when user is not logged in */}
+        {!isAuthenticated && (
+          <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md animate-in fade-in">
+            <div className="flex items-center space-x-3.5">
+              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold shrink-0 shadow-md">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <h4 className="font-extrabold text-sm text-white flex items-center gap-2">
+                  Account Sign In Required to Upload CV
+                </h4>
+                <p className="text-xs text-slate-300">
+                  You must be signed in to upload, parse, or paste your CV. Create a free account or log in to build your master candidate profile.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenAuthModal && onOpenAuthModal('login')}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs transition-all shadow-md shrink-0 cursor-pointer flex items-center space-x-1.5 self-stretch sm:self-auto justify-center"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Log In / Sign Up to Upload CV</span>
+            </button>
+          </div>
+        )}
 
         {/* Re-Upload Prompt Banner when Profile has been cleared */}
         {clearedAlert && (

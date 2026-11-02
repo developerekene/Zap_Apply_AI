@@ -10,8 +10,25 @@ import { ApplicationTracker } from './components/ApplicationTracker';
 import { JobMatchesView } from './components/JobMatchesView';
 import { MembershipModal } from './components/MembershipModal';
 import { Footer } from './components/Footer';
+import { AuthModal } from './components/AuthModal';
+import { UserProfileModal } from './components/UserProfileModal';
+import { useAppSelector, useAppDispatch } from './store';
+import { updateMembershipTier } from './store/userSlice';
 
 export default function App() {
+  const dispatch = useAppDispatch();
+  const { isAuthenticated, user } = useAppSelector((state) => state.user);
+
+  // Auth Modals State
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [isUserProfileModalOpen, setIsUserProfileModalOpen] = useState(false);
+
+  const handleOpenAuthModal = (mode: 'login' | 'signup' = 'login') => {
+    setAuthModalMode(mode);
+    setIsAuthModalOpen(true);
+  };
+
   // Master Profile State with LocalStorage persistence
   const [masterProfile, setMasterProfile] = useState<ResumeData>(() => {
     const saved = localStorage.getItem('zap_master_profile_clean');
@@ -58,6 +75,7 @@ export default function App() {
 
   // Membership Scheme State (Silver - free mode, Gold - £4.99/mo, Platinum - £9.99/mo)
   const [membershipTier, setMembershipTier] = useState<MembershipTier>(() => {
+    if (user?.membershipTier) return user.membershipTier;
     const saved = localStorage.getItem('zap_membership_tier');
     if (saved === 'gold' || saved === 'platinum' || saved === 'silver') {
       return saved as MembershipTier;
@@ -72,10 +90,19 @@ export default function App() {
     jobDescription: string;
   } | null>(null);
 
-  // Sync membership to LocalStorage
+  // Sync user membership when Redux store updates
   useEffect(() => {
-    localStorage.setItem('zap_membership_tier', membershipTier);
-  }, [membershipTier]);
+    if (user?.membershipTier && user.membershipTier !== membershipTier) {
+      setMembershipTier(user.membershipTier);
+    }
+  }, [user]);
+
+  // Sync membership to LocalStorage
+  const handleSelectMembershipTier = (newTier: MembershipTier) => {
+    setMembershipTier(newTier);
+    dispatch(updateMembershipTier(newTier));
+    localStorage.setItem('zap_membership_tier', newTier);
+  };
 
   // Loading States
   const [isGenerating, setIsGenerating] = useState(false);
@@ -225,16 +252,13 @@ export default function App() {
     }
   };
 
-  const handleResetProfile = async () => {
-    setMasterProfile(emptyMasterProfile);
-    localStorage.setItem('zap_master_profile_clean', JSON.stringify(emptyMasterProfile));
-    localStorage.removeItem('zap_master_profile');
-    localStorage.removeItem('zap_master_profile_v2');
-  };
-
   const handleSelectApplicationForView = (app: TailoredApplication) => {
     setActiveGeneratedApp(app);
     setActiveTab('generator');
+  };
+
+  const handleResetProfile = () => {
+    setMasterProfile(emptyMasterProfile);
   };
 
   return (
@@ -245,6 +269,8 @@ export default function App() {
         totalApplicationsCount={applications.length}
         membershipTier={membershipTier}
         onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
+        onOpenAuthModal={handleOpenAuthModal}
+        onOpenProfileDetailsModal={() => setIsUserProfileModalOpen(true)}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -327,6 +353,8 @@ export default function App() {
             isParsing={isParsing}
             onResetProfile={handleResetProfile}
             onGoToJobs={() => setActiveTab('jobs')}
+            isAuthenticated={isAuthenticated}
+            onOpenAuthModal={handleOpenAuthModal}
           />
         )}
 
@@ -384,7 +412,21 @@ export default function App() {
         isOpen={isMembershipModalOpen}
         onClose={() => setIsMembershipModalOpen(false)}
         currentTier={membershipTier}
-        onSelectTier={(newTier) => setMembershipTier(newTier)}
+        onSelectTier={handleSelectMembershipTier}
+      />
+
+      {/* Authentication Modal (Login / Sign Up) */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        initialMode={authModalMode}
+      />
+
+      {/* Logged-In User Profile Details Modal */}
+      <UserProfileModal
+        isOpen={isUserProfileModalOpen}
+        onClose={() => setIsUserProfileModalOpen(false)}
+        onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
       />
     </div>
   );
