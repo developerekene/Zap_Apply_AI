@@ -72,7 +72,7 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
       'Tailored Interview Prep Kit for Every Role',
       'Executive & UK Public Sector CV Styling',
       'Automated Day 3 & Day 7 Recruiter Follow-Ups',
-      'Cross-Device Firestore Cloud Synchronization',
+      'Cross-Device Cloud Synchronization',
       'Installable Offline-Ready PWA Experience'
     ],
     buttonLabel: 'Upgrade to Platinum (£9.99/mo)'
@@ -150,7 +150,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
         return;
       } catch (err) {
         setIsProcessing(false);
-        setCheckoutError('Could not launch Paystack checkout. Please try another method.');
+        setCheckoutError('Could not launch checkout. Please try another method.');
         return;
       }
     }
@@ -259,7 +259,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                   {[
                     {
                       id: 'paystack' as const,
-                      label: 'Card / Paystack',
+                      label: 'Card & Bank Transfer',
                       sub: paystackPublicKey ? 'Live checkout ready' : 'Test mode'
                     },
                     {
@@ -486,7 +486,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
               <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>Encrypted checkout · Instant activation · Cancel anytime</span>
             </div>
-            <span>Paystack · PayPal · Visa · Mastercard</span>
+            <span>Visa · Mastercard · Bank Transfer · Apple Pay</span>
           </div>
         </div>
 

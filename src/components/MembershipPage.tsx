@@ -80,7 +80,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
           await onSelectTier(tier, {
             provider: 'paystack',
             reference: String(transaction?.reference || reference),
-            channel: 'paystack_inline',
+            channel: 'card',
             amount: amountPence,
             currency: 'GBP',
             paidAt: new Date().toISOString()
@@ -88,12 +88,12 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
         },
         onCancel: () => {
           setRedirectingPlan(null);
-          toast.error('Paystack checkout was cancelled before payment completed.');
+          toast.error('Checkout was cancelled before payment completed.');
         }
       });
     } catch {
       setRedirectingPlan(null);
-      toast.error('Could not open Paystack checkout. Please try again.');
+      toast.error('Could not open secure checkout. Please try again.');
     }
   };
 
@@ -111,7 +111,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
     }
 
     if (!isAuthenticated || !userEmail) {
-      toast.error('Please sign in with Google first so your upgraded plan saves to Firebase.');
+      toast.error('Please sign in with Google first to upgrade your account.');
       onOpenAuthModal('login');
       return;
     }
@@ -135,13 +135,13 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       if (response.ok && payload?.success && payload?.data?.authorizationUrl) {
         const authUrl = String(payload.data.authorizationUrl);
         if (authUrl.startsWith('https://')) {
-          toast.success(`Redirecting to Paystack for ${tier.toUpperCase()} checkout...`);
+          toast.success(`Opening secure checkout for ${tier.toUpperCase()}...`);
           window.location.assign(authUrl);
           return;
         }
       }
 
-      // If server secret key isn't configured yet, seamlessly fall back to public key Paystack inline if present
+      // If server secret key isn't configured yet, seamlessly fall back to public key inline checkout if present
       if (payload?.code === 'PAYSTACK_NOT_CONFIGURED' && paystackPublicKey) {
         launchInlinePaystackFallback(tier, userEmail);
         return;
@@ -150,10 +150,10 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       setRedirectingPlan(null);
       const errMsg =
         payload?.error ||
-        'Could not launch Paystack checkout right now. Please try again shortly.';
+        'Could not start checkout right now. Please try again shortly.';
 
       if (payload?.code === 'PAYSTACK_NOT_CONFIGURED') {
-        setSetupNotice(errMsg);
+        setSetupNotice('Online checkout is currently unavailable. Please try again later.');
       }
       toast.error(errMsg);
     } catch {
@@ -162,7 +162,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
         return;
       }
       setRedirectingPlan(null);
-      toast.error('Network error while connecting to Paystack. Please try again.');
+      toast.error('Network error while connecting to checkout. Please try again.');
     }
   };
 
@@ -189,16 +189,16 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
         </button>
       </div>
 
-      {/* Paystack Return Verification Progress Banner */}
+      {/* Payment Verification Progress Banner */}
       {isVerifyingPayment && (
         <section className="p-5 sm:p-6 rounded-2xl bg-blue-50 border border-blue-200 text-blue-950 flex items-center gap-3.5 shadow-xs">
           <Loader2 className="w-6 h-6 text-blue-600 animate-spin shrink-0" />
           <div>
             <h2 className="font-display text-base font-bold">
-              Verifying Your Paystack Payment...
+              Verifying Your Payment...
             </h2>
             <p className="text-xs sm:text-sm text-blue-800/80 mt-0.5">
-              Confirming your transaction with Paystack and activating your plan in Firebase.
+              Confirming your transaction and activating your upgraded plan.
             </p>
           </div>
         </section>
@@ -217,7 +217,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                 Ref:{' '}
                 <span className="font-mono font-semibold">{verifiedPaymentReceipt.reference}</span>
                 {verifiedPaymentReceipt.channel ? ` · Paid via ${verifiedPaymentReceipt.channel}` : ''}
-                {verifiedPaymentReceipt.syncedToFirebase ? ' · Updated in Firebase' : ''}
+                {verifiedPaymentReceipt.syncedToFirebase ? ' · Account updated' : ''}
               </p>
             </div>
           </div>
@@ -235,15 +235,13 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
         </section>
       )}
 
-      {/* Paystack Key Setup Notice (only shown if server secret key is missing) */}
+      {/* Checkout Unavailable Notice */}
       {setupNotice && (
         <section className="p-4 sm:p-5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 flex items-start gap-3 shadow-xs">
           <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs sm:text-sm">
-            <p className="font-bold">Paystack Server Key Needed</p>
-            <p className="leading-relaxed text-rose-900/85">
-              {setupNotice} Add <code className="px-1.5 py-0.5 rounded bg-white border border-rose-200 font-mono text-xs">PAYSTACK_SECRET_KEY</code> (from your Paystack Dashboard &rarr; Settings &rarr; API Keys &amp; Webhooks) in AI Studio <strong>Settings &rarr; Secrets</strong>, then click Upgrade again.
-            </p>
+            <p className="font-bold">Checkout Temporarily Unavailable</p>
+            <p className="leading-relaxed text-rose-900/85">{setupNotice}</p>
           </div>
         </section>
       )}
@@ -260,7 +258,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
               Choose Your Career Growth Plan
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Click Gold or Platinum to go straight to Paystack checkout where you can choose Card, Bank Transfer, Apple Pay, or USSD. Once paid, you return automatically to ZapApply with your plan activated in Firebase.
+              Click Gold or Platinum to proceed straight to secure checkout where you can choose Card, Bank Transfer, Apple Pay, or USSD. Once paid, you return automatically to ZapApply with your plan activated.
             </p>
           </div>
 
@@ -388,7 +386,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                   {isRedirecting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                      <span>Opening Paystack...</span>
+                      <span>Opening Checkout...</span>
                     </>
                   ) : isCurrent ? (
                     <span>Current Plan</span>
@@ -409,9 +407,9 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       <div className="bg-white border border-slate-200/80 rounded-2xl px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 text-center sm:text-left">
         <div className="flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span>Secured by Paystack · Choose Card, Bank Transfer, Apple Pay, or USSD · Instant Firebase activation</span>
+          <span>Encrypted Checkout · Choose Card, Bank Transfer, Apple Pay, or USSD · Instant activation</span>
         </div>
-        <span className="font-semibold text-slate-700">Paystack Checkout</span>
+        <span className="font-semibold text-slate-700">Visa · Mastercard · Bank Transfer · Apple Pay</span>
       </div>
     </div>
   );

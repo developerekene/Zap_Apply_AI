@@ -67,7 +67,7 @@ export function buildSafeCallbackUrl(rawOriginOrHost: string | undefined, plan: 
     }
   }
 
-  throw new Error('Could not determine a valid return URL for Paystack checkout.');
+  throw new Error('Could not determine a valid return URL for checkout.');
 }
 
 export interface PaystackInitializeResult {
@@ -88,7 +88,7 @@ export async function initializePaystackCheckout(params: {
   const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
   if (!secretKey) {
     const err = new Error(
-      'Paystack is not configured on the server yet. Add PAYSTACK_SECRET_KEY in Settings → Secrets to enable checkout.'
+      'Online checkout is currently unavailable. Please try again later.'
     );
     (err as any).code = 'PAYSTACK_NOT_CONFIGURED';
     throw err;
@@ -96,7 +96,7 @@ export async function initializePaystackCheckout(params: {
 
   const email = params.email.trim().toLowerCase();
   if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
-    throw new Error('A valid email address is required to start Paystack checkout.');
+    throw new Error('A valid email address is required to start checkout.');
   }
 
   const cleanUid =
@@ -134,9 +134,9 @@ export async function initializePaystackCheckout(params: {
   if (!response.ok || !payload?.status || !payload?.data?.authorization_url) {
     const providerMessage =
       typeof payload?.message === 'string' && payload.message.trim()
-        ? payload.message.trim()
-        : 'Paystack could not initialize checkout right now.';
-    throw new Error(`Paystack checkout initialization failed: ${providerMessage}`);
+        ? payload.message.trim().replace(/paystack/gi, 'payment processor')
+        : 'Could not initialize checkout right now.';
+    throw new Error(`Checkout initialization failed: ${providerMessage}`);
   }
 
   // Strictly validate Paystack redirect URL host to prevent open redirects
@@ -144,7 +144,7 @@ export async function initializePaystackCheckout(params: {
   try {
     parsedAuthUrl = new URL(payload.data.authorization_url);
   } catch {
-    throw new Error('Paystack returned an invalid checkout URL.');
+    throw new Error('Could not prepare a valid checkout destination.');
   }
 
   if (
@@ -154,7 +154,7 @@ export async function initializePaystackCheckout(params: {
       parsedAuthUrl.hostname.endsWith('.paystack.com')
     )
   ) {
-    throw new Error('Paystack returned an untrusted checkout destination.');
+    throw new Error('Could not prepare a valid checkout destination.');
   }
 
   return {
@@ -185,7 +185,7 @@ export async function verifyPaystackTransaction(
   const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
   if (!secretKey) {
     const err = new Error(
-      'Paystack verification is unavailable because PAYSTACK_SECRET_KEY is not configured.'
+      'Payment verification is currently unavailable. Please try again later.'
     );
     (err as any).code = 'PAYSTACK_NOT_CONFIGURED';
     throw err;
@@ -193,7 +193,7 @@ export async function verifyPaystackTransaction(
 
   const cleanRef = reference.trim();
   if (!REFERENCE_REGEX.test(cleanRef)) {
-    throw new Error('Invalid Paystack payment reference.');
+    throw new Error('Invalid payment reference.');
   }
 
   const response = await fetch(
@@ -212,9 +212,9 @@ export async function verifyPaystackTransaction(
   if (!response.ok || !payload?.status || !payload?.data) {
     const providerMessage =
       typeof payload?.message === 'string' && payload.message.trim()
-        ? payload.message.trim()
-        : 'Could not verify Paystack transaction.';
-    throw new Error(`Paystack verification failed: ${providerMessage}`);
+        ? payload.message.trim().replace(/paystack/gi, 'payment processor')
+        : 'Could not verify transaction.';
+    throw new Error(`Payment verification failed: ${providerMessage}`);
   }
 
   const tx = payload.data;
@@ -251,7 +251,7 @@ export async function verifyPaystackTransaction(
     reference: String(tx.reference || cleanRef),
     amount: tx.amount,
     currency: txCurrency,
-    channel: String(tx.channel || 'paystack'),
+    channel: String(tx.channel || 'card'),
     paidAt: String(tx.paid_at || new Date().toISOString()),
     customerEmail: String(tx.customer?.email || ''),
     uid: typeof tx.metadata?.uid === 'string' && tx.metadata.uid ? tx.metadata.uid : undefined

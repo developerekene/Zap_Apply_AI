@@ -235,14 +235,14 @@ app.post('/api/payments/paystack/initialize', async (req, res) => {
     if (!isValidPaidPlan(plan)) {
       return res.status(400).json({
         success: false,
-        error: 'Please select either the Gold or Platinum plan to continue to Paystack.'
+        error: 'Please select either the Gold or Platinum plan to continue.'
       });
     }
 
     if (typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({
         success: false,
-        error: 'Please sign in with your Google account so we can link your Paystack receipt.'
+        error: 'Please sign in with your Google account to continue to checkout.'
       });
     }
 
@@ -274,7 +274,7 @@ app.post('/api/payments/paystack/initialize', async (req, res) => {
     console.error('Error in paystack initialize:', error);
     const rawMsg = error instanceof Error ? error.message : '';
     const isKnownPaystackMsg =
-      rawMsg.startsWith('Paystack checkout initialization failed:') ||
+      rawMsg.startsWith('Checkout initialization failed:') ||
       rawMsg.includes('valid email address') ||
       rawMsg.includes('valid return URL');
 
@@ -282,7 +282,7 @@ app.post('/api/payments/paystack/initialize', async (req, res) => {
       success: false,
       error: isKnownPaystackMsg
         ? rawMsg
-        : 'Could not connect to Paystack checkout right now. Please try again shortly.'
+        : 'Could not connect to checkout right now. Please try again shortly.'
     });
   }
 });
@@ -293,7 +293,7 @@ app.get('/api/payments/paystack/verify', async (req, res) => {
     if (!reference.trim()) {
       return res.status(400).json({
         success: false,
-        error: 'Missing Paystack payment reference.'
+        error: 'Missing payment reference.'
       });
     }
 
@@ -311,9 +311,9 @@ app.get('/api/payments/paystack/verify', async (req, res) => {
     console.error('Error in paystack verify:', error);
     const rawMsg = error instanceof Error ? error.message : '';
     const isSafeMsg =
-      rawMsg.startsWith('Paystack verification failed:') ||
+      rawMsg.startsWith('Payment verification failed:') ||
       rawMsg.startsWith('Payment was not completed') ||
-      rawMsg.includes('Invalid Paystack payment reference') ||
+      rawMsg.includes('Invalid payment reference') ||
       rawMsg.includes('Payment amount did not match') ||
       rawMsg.includes('missing a valid ZapApply membership plan');
 
@@ -321,7 +321,7 @@ app.get('/api/payments/paystack/verify', async (req, res) => {
       success: false,
       error: isSafeMsg
         ? rawMsg
-        : 'We could not verify your Paystack payment right now. Please contact support with your receipt.'
+        : 'We could not verify your payment right now. Please contact support with your receipt.'
     });
   }
 });
@@ -334,7 +334,8 @@ async function start() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: false
+        hmr: false,
+        ws: false
       },
       appType: 'spa'
     });

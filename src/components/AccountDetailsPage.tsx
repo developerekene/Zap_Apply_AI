@@ -240,7 +240,7 @@ export const AccountDetailsPage: React.FC<AccountDetailsPageProps> = ({
           <div className="pb-3.5 border-b border-slate-100">
             <h2 className="font-display text-lg font-bold text-slate-950">Account Information</h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Verified details synced directly with your Google Firebase account.
+              Verified details synced directly with your Google account.
             </p>
           </div>
 
@@ -286,7 +286,7 @@ export const AccountDetailsPage: React.FC<AccountDetailsPageProps> = ({
                 <Cloud className="w-4 h-4 text-blue-600 shrink-0" />
                 <span>Cross-Device Cloud Sync</span>
               </dt>
-              <dd className="font-semibold text-emerald-700">Active (Firestore)</dd>
+              <dd className="font-semibold text-emerald-700">Active</dd>
             </div>
           </dl>
         </section>

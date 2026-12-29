@@ -201,7 +201,7 @@ export default function App() {
 
         if (!res.ok || !payload?.success || !payload?.data?.verified) {
           toast.error(
-            payload?.error || 'Could not verify your Paystack payment. Please contact support.'
+            payload?.error || 'Could not verify your payment. Please contact support.'
           );
           return;
         }
@@ -223,7 +223,7 @@ export default function App() {
         // Queue Firebase persistence once Firebase Auth finishes hydrating
         setPendingVerifiedUpgrade(verified);
       } catch {
-        toast.error('Network error while verifying your Paystack payment. Please try again.');
+        toast.error('Network error while verifying your payment. Please try again.');
       } finally {
         setIsVerifyingPaystack(false);
       }
@@ -235,7 +235,7 @@ export default function App() {
     if (!pendingVerifiedUpgrade || !authReady) return;
 
     if (!user?.uid) {
-      toast.error('Payment confirmed! Sign in with Google to save your upgraded plan to Firebase.');
+      toast.error('Payment confirmed! Sign in with Google to finish activating your plan.');
       setIsAuthModalOpen(true);
       return;
     }
@@ -261,7 +261,7 @@ export default function App() {
           syncedToFirebase: true
         });
         toast.success(
-          `Payment verified! Your ${upgrade.plan.toUpperCase()} plan is active and updated in Firebase.`
+          `Payment verified! Your ${upgrade.plan.toUpperCase()} plan is now active.`
         );
       } catch (err) {
         if (import.meta.env.DEV) {
@@ -272,7 +272,7 @@ export default function App() {
           syncedToFirebase: false
         });
         toast.error(
-          'Payment verified, but updating Firebase failed. Please check your connection or Firestore rules.'
+          'Payment verified, but saving your plan to your account failed. Please refresh and try again.'
         );
       }
     })();
@@ -430,13 +430,13 @@ export default function App() {
           setVerifiedPaymentReceipt({
             plan: newTier,
             reference: payment.reference,
-            channel: payment.channel || 'paystack',
+            channel: payment.channel || 'card',
             amount: payment.amount || (newTier === 'gold' ? 499 : 999),
             currency: payment.currency || 'GBP',
             paidAt: payment.paidAt || new Date().toISOString(),
             syncedToFirebase: true
           });
-          toast.success(`Payment confirmed! ${tierTitle} is active and updated in Firebase.`);
+          toast.success(`Payment confirmed! Your ${tierTitle} plan is now active.`);
         } else {
           toast.success(`Your plan is now ${tierTitle}.`);
         }
@@ -444,7 +444,7 @@ export default function App() {
         if (import.meta.env.DEV) {
           console.error('Failed to persist membership tier to Firestore:', err);
         }
-        toast.error('Plan updated locally, but could not sync to Firebase right now.');
+        toast.error('Plan updated locally, but could not sync to your account right now.');
       }
     } else {
       toast.success(`Your plan is now ${tierTitle}.`);
