@@ -36,6 +36,7 @@ import {
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
 import { formatApiErrorForClient } from '../utils/formatClientError';
 import heroBackdrop from '../assets/images/hero_editorial_backdrop_1798540091789.jpg';
+import { useToast } from '../context/ToastContext';
 
 interface JobMatchesViewProps {
   masterProfile: ResumeData;
@@ -67,6 +68,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
   onOpenMembershipModal,
   onTailorForJob
 }) => {
+  const toast = useToast();
   const expAudit = calculateTotalYearsOfExperience(masterProfile.experience);
   const detectedTitle =
     masterProfile.experience?.[0]?.role ||
@@ -143,6 +145,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
         );
         setErrorMsg(formatted.message);
         setErrorDevDetails(formatted.devDetails || null);
+        toast.error(formatted.message);
         return;
       }
 
@@ -159,6 +162,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
           lastCheckedAt: new Date().toISOString().split('T')[0],
           lastMatchCount: matchingCount
         });
+        toast.success(`Refreshed alert "${override.alertToUpdate.roleTitle}" (${matchingCount} matches).`);
       }
     } catch (err: any) {
       if (import.meta.env.DEV) {
@@ -171,6 +175,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
       );
       setErrorMsg(formatted.message);
       setErrorDevDetails(formatted.devDetails || null);
+      toast.error(formatted.message);
     } finally {
       setIsLoading(false);
     }
@@ -186,9 +191,16 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
   });
 
   const handleCopyEmail = (email: string) => {
-    navigator.clipboard.writeText(email);
-    setCopiedEmail(email);
-    setTimeout(() => setCopiedEmail(null), 2500);
+    navigator.clipboard
+      .writeText(email)
+      .then(() => {
+        setCopiedEmail(email);
+        toast.success(`Copied ${email} to clipboard.`);
+        setTimeout(() => setCopiedEmail(null), 2500);
+      })
+      .catch(() => {
+        toast.error('Could not copy email address.');
+      });
   };
 
   const handleCreateJobAlert = () => {
@@ -225,9 +237,16 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
 
   const handleCopyAgencyFollowUp = (agency: RecruitmentAgency) => {
     const followUp = `Dear ${agency.name} Recruitment Team,\n\nI am following up on my recent inquiry regarding ${searchTitle || detectedTitle} opportunities in ${searchLocation || detectedLocation}. With ${expAudit.text} of verified experience in ${masterProfile.skills.technical.slice(0, 4).join(', ') || 'my core discipline'}, I remain actively open to new mandates and would welcome a brief introductory call.\n\nBest regards,\n${masterProfile.contact.fullName || 'Candidate'}\n${masterProfile.contact.phone || ''}`;
-    navigator.clipboard.writeText(followUp);
-    setCopiedFollowUpId(agency.id);
-    setTimeout(() => setCopiedFollowUpId(null), 2500);
+    navigator.clipboard
+      .writeText(followUp)
+      .then(() => {
+        setCopiedFollowUpId(agency.id);
+        toast.success(`Follow-up template for ${agency.name} copied.`);
+        setTimeout(() => setCopiedFollowUpId(null), 2500);
+      })
+      .catch(() => {
+        toast.error('Could not copy follow-up message.');
+      });
   };
 
   return (

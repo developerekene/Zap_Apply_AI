@@ -15,6 +15,7 @@ import { ResumeData, CvTemplateId } from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
 import { exportResumeToDocx } from '../utils/docxExporter';
 import jsPDF from 'jspdf';
+import { useToast } from '../context/ToastContext';
 
 interface ResumePdfViewerProps {
   resumeData: ResumeData;
@@ -40,6 +41,7 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
   onUpdateResume
 }) => {
   const resumeRef = useRef<HTMLDivElement>(null);
+  const toast = useToast();
   const [localTemplate, setLocalTemplate] = useState<CvTemplateId>(selectedTemplate);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [isGeneratingDocx, setIsGeneratingDocx] = useState(false);
@@ -52,6 +54,8 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
   const handleSelectTemplate = (tpl: CvTemplateId) => {
     setLocalTemplate(tpl);
     onChangeTemplate?.(tpl);
+    const tplLabel = TEMPLATE_OPTIONS.find((t) => t.id === tpl)?.label || tpl;
+    toast.success(`Switched CV template to ${tplLabel}.`);
   };
 
   // Inline edit helpers (immutable updates propagated to parent state)
@@ -407,9 +411,12 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
       const safeName = (resumeData.contact?.fullName || 'Candidate').replace(/\s+/g, '_');
       const safeCompany = companyName ? companyName.replace(/\s+/g, '_') : 'Tailored';
       doc.save(`${safeName}_Resume_${activeTemplate}_${safeCompany}.pdf`);
+      toast.success('ATS Resume PDF downloaded.');
     } catch (err) {
       if (import.meta.env.DEV) console.error('Vector PDF generation error:', err);
-      setExportError('Failed to generate ATS PDF. Please try again.');
+      const msg = 'Failed to generate ATS PDF. Please try again.';
+      setExportError(msg);
+      toast.error(msg);
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -420,9 +427,12 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
     setExportError(null);
     try {
       await exportResumeToDocx(resumeData, activeTemplate, companyName);
+      toast.success('Word (.docx) CV downloaded.');
     } catch (err) {
       if (import.meta.env.DEV) console.error('DOCX export error:', err);
-      setExportError('Failed to generate Word (.docx) file. Please try again.');
+      const msg = 'Failed to generate Word (.docx) file. Please try again.';
+      setExportError(msg);
+      toast.error(msg);
     } finally {
       setIsGeneratingDocx(false);
     }
@@ -461,9 +471,16 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
   };
 
   const handleCopyText = () => {
-    navigator.clipboard.writeText(getPlainText());
-    setCopiedText(true);
-    setTimeout(() => setCopiedText(false), 2500);
+    navigator.clipboard
+      .writeText(getPlainText())
+      .then(() => {
+        setCopiedText(true);
+        toast.success('Resume text copied to clipboard.');
+        setTimeout(() => setCopiedText(false), 2500);
+      })
+      .catch(() => {
+        toast.error('Could not copy resume text to clipboard.');
+      });
   };
 
   // Template visual styles

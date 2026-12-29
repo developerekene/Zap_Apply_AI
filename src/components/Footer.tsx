@@ -24,7 +24,8 @@ export const Footer: React.FC<FooterProps> = ({
     { id: 'jobs', label: 'Direct Careers & Agencies' },
     { id: 'profile', label: 'Master Profile Vault' },
     { id: 'ats', label: 'ATS Keyword Audit' },
-    { id: 'tracker', label: 'Application Tracker' }
+    { id: 'tracker', label: 'Application Tracker' },
+    { id: 'account', label: 'Account Details' }
   ];
 
   return (

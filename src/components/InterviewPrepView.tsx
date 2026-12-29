@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { InterviewPrepKit } from '../types';
 import { exportTextDocumentToDocx } from '../utils/docxExporter';
+import { useToast } from '../context/ToastContext';
 
 interface InterviewPrepViewProps {
   interviewPrep: InterviewPrepKit;
@@ -29,6 +30,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   candidateName = 'Candidate',
   onToggleCompleted
 }) => {
+  const toast = useToast();
   const [expandedId, setExpandedId] = useState<string | null>(
     interviewPrep.technicalQuestions[0]?.id || null
   );
@@ -72,9 +74,16 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   };
 
   const handleCopyAll = () => {
-    navigator.clipboard.writeText(buildPlainText());
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    navigator.clipboard
+      .writeText(buildPlainText())
+      .then(() => {
+        setCopied(true);
+        toast.success('Interview Prep Kit copied to clipboard.');
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {
+        toast.error('Could not copy Interview Prep Kit.');
+      });
   };
 
   const handleDownloadDocx = async () => {
@@ -88,6 +97,9 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
         bodyText: buildPlainText(),
         fileName: `${safeName}_Interview_Prep_${safeCompany}.docx`
       });
+      toast.success('Interview Prep Kit Word (.docx) downloaded.');
+    } catch {
+      toast.error('Failed to export Interview Prep Kit.');
     } finally {
       setIsExporting(false);
     }

@@ -12,6 +12,7 @@ import {
 import { useAppDispatch } from '../store';
 import { setAuthUser } from '../store/userSlice';
 import { signInWithGoogleAccount } from '../firebase';
+import { useToast } from '../context/ToastContext';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onAuthSuccess
 }) => {
   const dispatch = useAppDispatch();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
   const [copiedHost, setCopiedHost] = useState(false);
@@ -43,9 +45,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleCopyHost = () => {
     if (!unauthorizedHost) return;
-    navigator.clipboard.writeText(unauthorizedHost);
-    setCopiedHost(true);
-    setTimeout(() => setCopiedHost(false), 2500);
+    navigator.clipboard
+      .writeText(unauthorizedHost)
+      .then(() => {
+        setCopiedHost(true);
+        toast.success('Domain copied to clipboard.');
+        setTimeout(() => setCopiedHost(false), 2500);
+      })
+      .catch(() => {
+        toast.error('Could not copy domain to clipboard.');
+      });
   };
 
   const handleGoogleSignIn = async () => {
@@ -67,6 +76,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           provider: 'google'
         })
       );
+      toast.success(`Signed in as ${userRecord.firstName}.`);
       if (onAuthSuccess) onAuthSuccess();
       onClose();
     } catch (err: any) {
@@ -74,24 +84,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const message = err?.message || '';
 
       if (code === 'auth/popup-closed-by-user') {
-        setError('Sign-in was cancelled. Click "Continue with Google" to try again.');
+        const msg = 'Sign-in was cancelled. Click "Continue with Google" to try again.';
+        setError(msg);
+        toast.error(msg);
       } else if (code === 'auth/popup-blocked') {
-        setError('Your browser blocked the Google sign-in popup. Please allow popups and try again.');
+        const msg = 'Your browser blocked the Google sign-in popup. Please allow popups and try again.';
+        setError(msg);
+        toast.error(msg);
       } else if (code === 'auth/unauthorized-domain') {
         setUnauthorizedHost(window.location.hostname);
-        setError(
-          'This preview domain is not yet authorized in your Firebase project (systems-0ne).'
-        );
+        const msg =
+          'This preview domain is not yet authorized in your Firebase project (systems-0ne).';
+        setError(msg);
+        toast.error(msg);
       } else if (
         message.includes('Missing or insufficient permissions') ||
         message.includes('permission-denied')
       ) {
-        setError(
-          'Signed in with Google, but Firestore denied writing to the "users" collection. Please ensure your Firestore security rules allow authenticated users to read and write their own document in users/{uid}.'
-        );
+        const msg =
+          'Signed in with Google, but Firestore denied writing to the "users" collection. Please check your Firestore security rules.';
+        setError(msg);
+        toast.error(msg);
       } else {
-        console.warn('Google authentication issue:', err);
-        setError(err?.message || 'Unable to sign in with Google right now. Please try again.');
+        if (import.meta.env.DEV) {
+          console.warn('Google authentication issue:', err);
+        }
+        const msg = 'Unable to sign in with Google right now. Please try again.';
+        setError(msg);
+        toast.error(msg);
       }
     } finally {
       setIsSubmitting(false);

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ResumeData, ExperienceItem, EducationItem } from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
+import { useToast } from '../context/ToastContext';
 
 interface MasterProfileEditorProps {
   masterProfile: ResumeData;
@@ -57,6 +58,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   isAuthenticated = false,
   onOpenAuthModal
 }) => {
+  const toast = useToast();
   const [rawTextModal, setRawTextModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [activeSection, setActiveSection] = useState<
@@ -72,6 +74,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   const handlePdfFileUpload = (file: File) => {
     if (!file) return;
     if (!isAuthenticated) {
+      toast.error('Please sign in with Google to upload your CV.');
       if (onOpenAuthModal) onOpenAuthModal('login');
       return;
     }
@@ -118,6 +121,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isAuthenticated) {
+      toast.error('Please sign in with Google to upload your CV.');
       if (onOpenAuthModal) onOpenAuthModal('login');
       e.target.value = '';
       return;
@@ -131,6 +135,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
     e.preventDefault();
     setIsDragging(false);
     if (!isAuthenticated) {
+      toast.error('Please sign in with Google to upload your CV.');
       if (onOpenAuthModal) onOpenAuthModal('login');
       return;
     }
@@ -139,8 +144,12 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
   };
 
   const handleStartParseText = async () => {
-    if (!pasteText.trim()) return;
+    if (!pasteText.trim()) {
+      toast.error('Please paste your resume text first.');
+      return;
+    }
     if (!isAuthenticated) {
+      toast.error('Please sign in with Google to parse your CV.');
       if (onOpenAuthModal) onOpenAuthModal('login');
       return;
     }
@@ -197,6 +206,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
     });
     setConfirmRemoveCv(false);
     setClearedAlert(true);
+    toast.success('Attached CV removed from profile.');
   };
 
   const handleContactChange = (field: keyof typeof masterProfile.contact, value: string) => {
@@ -221,6 +231,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
       ...masterProfile,
       experience: [newExp, ...masterProfile.experience]
     });
+    toast.success('Added new work experience entry.');
   };
 
   const handleUpdateExperience = (id: string, updated: Partial<ExperienceItem>) => {
@@ -235,6 +246,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
       ...masterProfile,
       experience: masterProfile.experience.filter((item) => item.id !== id)
     });
+    toast.success('Work experience entry removed.');
   };
 
   const handleAddEducation = () => {
@@ -250,6 +262,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
       ...masterProfile,
       education: [newEdu, ...(masterProfile.education || [])]
     });
+    toast.success('Added new education entry.');
   };
 
   const handleRemoveEducation = (id: string) => {
@@ -257,6 +270,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
       ...masterProfile,
       education: (masterProfile.education || []).filter((item) => item.id !== id)
     });
+    toast.success('Education entry removed.');
   };
 
   const inputClasses =
@@ -288,6 +302,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
               id="btn-open-parser-modal"
               onClick={() => {
                 if (!isAuthenticated && onOpenAuthModal) {
+                  toast.error('Please sign in with Google to upload or parse your CV.');
                   onOpenAuthModal('login');
                 } else {
                   setRawTextModal(true);
@@ -386,6 +401,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
                 type="button"
                 onClick={() => {
                   if (!isAuthenticated && onOpenAuthModal) {
+                    toast.error('Please sign in with Google to parse your CV.');
                     onOpenAuthModal('login');
                   } else {
                     setRawTextModal(true);
@@ -555,6 +571,7 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
                 type="button"
                 onClick={() => {
                   if (!isAuthenticated && onOpenAuthModal) {
+                    toast.error('Please sign in with Google to parse your CV.');
                     onOpenAuthModal('login');
                   } else {
                     setRawTextModal(true);

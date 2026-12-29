@@ -3,6 +3,7 @@ import { Copy, Check, Download, Pencil, FileText } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { ContactInfo } from '../types';
 import { exportTextDocumentToDocx } from '../utils/docxExporter';
+import { useToast } from '../context/ToastContext';
 
 interface PersonalStatementViewProps {
   personalStatementText: string;
@@ -21,6 +22,7 @@ export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
   contact,
   onUpdateText
 }) => {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isExportingDocx, setIsExportingDocx] = useState(false);
@@ -70,41 +72,53 @@ export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
   const finalFormattedStatement = getFormattedStatementText();
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(finalFormattedStatement);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    navigator.clipboard
+      .writeText(finalFormattedStatement)
+      .then(() => {
+        setCopied(true);
+        toast.success('STAR Personal Statement copied to clipboard.');
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {
+        toast.error('Could not copy personal statement.');
+      });
   };
 
   const handleDownloadPdf = () => {
-    const doc = new jsPDF('p', 'mm', 'a4');
-    doc.setFont('Helvetica', 'normal');
-    doc.setFontSize(10);
+    try {
+      const doc = new jsPDF('p', 'mm', 'a4');
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(10);
 
-    const margin = 20;
-    const pageWidth = doc.internal.pageSize.getWidth() - margin * 2;
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const maxLineY = pageHeight - margin;
+      const margin = 20;
+      const pageWidth = doc.internal.pageSize.getWidth() - margin * 2;
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const maxLineY = pageHeight - margin;
 
-    const lines = doc.splitTextToSize(finalFormattedStatement, pageWidth);
-    let y = 20;
+      const lines = doc.splitTextToSize(finalFormattedStatement, pageWidth);
+      let y = 20;
 
-    lines.forEach((line: string) => {
-      if (y > maxLineY) {
-        doc.addPage();
-        y = 20;
-      }
-      if (line.match(/^(Criterion|Essential Skill|Requirement|STATEMENT|STAR|S -|T -|A -|R -|[A-Z\s]{4,}:)/i)) {
-        doc.setFont('Helvetica', 'bold');
-      } else {
-        doc.setFont('Helvetica', 'normal');
-      }
-      doc.text(line, margin, y);
-      y += 5.5;
-    });
+      lines.forEach((line: string) => {
+        if (y > maxLineY) {
+          doc.addPage();
+          y = 20;
+        }
+        if (line.match(/^(Criterion|Essential Skill|Requirement|STATEMENT|STAR|S -|T -|A -|R -|[A-Z\s]{4,}:)/i)) {
+          doc.setFont('Helvetica', 'bold');
+        } else {
+          doc.setFont('Helvetica', 'normal');
+        }
+        doc.text(line, margin, y);
+        y += 5.5;
+      });
 
-    const safeName = (candidateName || 'Candidate').replace(/\s+/g, '_');
-    const safeCompany = displayCompanyName ? displayCompanyName.replace(/\s+/g, '_') : 'Tailored';
-    doc.save(`${safeName}_Personal_Statement_${safeCompany}.pdf`);
+      const safeName = (candidateName || 'Candidate').replace(/\s+/g, '_');
+      const safeCompany = displayCompanyName ? displayCompanyName.replace(/\s+/g, '_') : 'Tailored';
+      doc.save(`${safeName}_Personal_Statement_${safeCompany}.pdf`);
+      toast.success('STAR Personal Statement PDF downloaded.');
+    } catch {
+      toast.error('Failed to export Personal Statement PDF.');
+    }
   };
 
   const handleDownloadDocx = async () => {
@@ -118,6 +132,9 @@ export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
         bodyText: finalFormattedStatement,
         fileName: `${safeName}_STAR_Statement_${safeCompany}.docx`
       });
+      toast.success('STAR Personal Statement Word (.docx) downloaded.');
+    } catch {
+      toast.error('Failed to export Personal Statement Word (.docx).');
     } finally {
       setIsExportingDocx(false);
     }

@@ -20,6 +20,7 @@ import {
   OutreachRecord,
   OutreachStatus
 } from '../types';
+import { useToast } from '../context/ToastContext';
 
 interface ApplicationTrackerProps {
   applications: TailoredApplication[];
@@ -65,6 +66,7 @@ export const ApplicationTracker: React.FC<ApplicationTrackerProps> = ({
   onUpdateOutreachStatus,
   onDeleteOutreachRecord
 }) => {
+  const toast = useToast();
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('kanban');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -142,11 +144,18 @@ export const ApplicationTracker: React.FC<ApplicationTrackerProps> = ({
       dayMark === 3
         ? `${greeting}\n\nI hope your week is going well. I wanted to briefly follow up on my note from ${rec.dateContacted} regarding ${rec.targetRole} opportunities in ${rec.location}. I remain actively available and would welcome a short 10-minute call to discuss any live briefs.\n\nBest regards,\n${candidateName}`
         : `${greeting}\n\nChecking in once more regarding ${rec.targetRole} roles across ${rec.location}. I recently updated my ATS-tailored CV and would be glad to share it if any suitable client mandates have opened up this week.\n\nKind regards,\n${candidateName}`;
-    navigator.clipboard.writeText(body);
-    const key = `${rec.id}-${dayMark}`;
-    setCopiedFollowUpKey(key);
-    onUpdateOutreachStatus(rec.id, 'Follow-Up Sent');
-    setTimeout(() => setCopiedFollowUpKey(null), 2500);
+    navigator.clipboard
+      .writeText(body)
+      .then(() => {
+        const key = `${rec.id}-${dayMark}`;
+        setCopiedFollowUpKey(key);
+        toast.success(`Day ${dayMark} follow-up for ${rec.agencyName} copied.`);
+        onUpdateOutreachStatus(rec.id, 'Follow-Up Sent');
+        setTimeout(() => setCopiedFollowUpKey(null), 2500);
+      })
+      .catch(() => {
+        toast.error('Could not copy follow-up message.');
+      });
   };
 
   const getStatusTextColor = (s: ApplicationStatus) => {

@@ -17,11 +17,12 @@ import { MasterProfileEditor } from './components/MasterProfileEditor';
 import { AtsOptimizerView } from './components/AtsOptimizerView';
 import { ApplicationTracker } from './components/ApplicationTracker';
 import { JobMatchesView } from './components/JobMatchesView';
-import { MembershipModal } from './components/MembershipModal';
+import { AccountDetailsPage } from './components/AccountDetailsPage';
+import { MembershipPage, VerifiedPaymentReceipt } from './components/MembershipPage';
 import { Footer } from './components/Footer';
 import { AuthModal } from './components/AuthModal';
-import { UserProfileModal } from './components/UserProfileModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { useToast } from './context/ToastContext';
 import { useAppSelector, useAppDispatch } from './store';
 import { setAuthUser, updateMembershipTier } from './store/userSlice';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -30,7 +31,8 @@ import {
   syncAuthenticatedUserToFirestore,
   updateUserMembershipInFirestore,
   loadUserWorkspaceFromFirestore,
-  saveUserWorkspaceToFirestore
+  saveUserWorkspaceToFirestore,
+  MembershipPaymentMetadata
 } from './firebase';
 import { formatApiErrorForClient } from './utils/formatClientError';
 
@@ -41,16 +43,21 @@ function getCurrentMonthKey(): string {
 
 export default function App() {
   const dispatch = useAppDispatch();
+  const toast = useToast();
   const { isAuthenticated, user } = useAppSelector((state) => state.user);
 
-  // Auth Modals State
+  // Auth Modal State
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
-  const [isUserProfileModalOpen, setIsUserProfileModalOpen] = useState(false);
 
   const handleOpenAuthModal = (mode: 'login' | 'signup' = 'login') => {
     setAuthModalMode(mode);
     setIsAuthModalOpen(true);
+  };
+
+  const navigateToTab = (tab: string) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Master Profile State
@@ -145,7 +152,6 @@ export default function App() {
     }
     return 'silver';
   });
-  const [isMembershipModalOpen, setIsMembershipModalOpen] = useState(false);
   const [prefilledJob, setPrefilledJob] = useState<{
     jobTitle: string;
     companyName: string;
@@ -155,6 +161,122 @@ export default function App() {
 
   // Track whether initial cloud workspace hydration finished to avoid overwriting cloud with empty local data
   const cloudHydratedUidRef = useRef<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  // Paystack redirect return verification state
+  const [isVerifyingPaystack, setIsVerifyingPaystack] = useState(false);
+  const [pendingVerifiedUpgrade, setPendingVerifiedUpgrade] = useState<{
+    plan: 'gold' | 'platinum';
+    reference: string;
+    channel: string;
+    amount: number;
+    currency: string;
+    paidAt: string;
+  } | null>(null);
+  const [verifiedPaymentReceipt, setVerifiedPaymentReceipt] =
+    useState<VerifiedPaymentReceipt | null>(null);
+  const paystackVerifyStartedRef = useRef(false);
+
+  // Handle return from Paystack Hosted Checkout (?paystack_callback=1&reference=...)
+  useEffect(() => {
+    if (paystackVerifyStartedRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const isPaystackReturn = params.get('paystack_callback') === '1';
+    const reference = params.get('reference') || params.get('trxref');
+
+    if (!isPaystackReturn || !reference) return;
+    paystackVerifyStartedRef.current = true;
+
+    // Clean URL immediately so page refresh does not re-trigger verification
+    window.history.replaceState({}, document.title, window.location.pathname);
+    setActiveTab('membership');
+    setIsVerifyingPaystack(true);
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/payments/paystack/verify?reference=${encodeURIComponent(reference)}`
+        );
+        const payload = await res.json().catch(() => null);
+
+        if (!res.ok || !payload?.success || !payload?.data?.verified) {
+          toast.error(
+            payload?.error || 'Could not verify your Paystack payment. Please contact support.'
+          );
+          return;
+        }
+
+        const verified = payload.data as {
+          plan: 'gold' | 'platinum';
+          reference: string;
+          channel: string;
+          amount: number;
+          currency: string;
+          paidAt: string;
+        };
+
+        // Activate immediately in local app state
+        setMembershipTier(verified.plan);
+        dispatch(updateMembershipTier(verified.plan));
+        localStorage.setItem('zap_membership_tier', verified.plan);
+
+        // Queue Firebase persistence once Firebase Auth finishes hydrating
+        setPendingVerifiedUpgrade(verified);
+      } catch {
+        toast.error('Network error while verifying your Paystack payment. Please try again.');
+      } finally {
+        setIsVerifyingPaystack(false);
+      }
+    })();
+  }, [dispatch, toast]);
+
+  // Persist verified Paystack upgrade to Firestore as soon as Firebase Auth restores the signed-in user
+  useEffect(() => {
+    if (!pendingVerifiedUpgrade || !authReady) return;
+
+    if (!user?.uid) {
+      toast.error('Payment confirmed! Sign in with Google to save your upgraded plan to Firebase.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    const upgrade = pendingVerifiedUpgrade;
+    setPendingVerifiedUpgrade(null);
+
+    (async () => {
+      try {
+        await updateUserMembershipInFirestore(user.uid, upgrade.plan, {
+          provider: 'paystack',
+          reference: upgrade.reference,
+          channel: upgrade.channel,
+          amount: upgrade.amount,
+          currency: upgrade.currency,
+          paidAt: upgrade.paidAt
+        });
+        setMembershipTier(upgrade.plan);
+        dispatch(updateMembershipTier(upgrade.plan));
+        localStorage.setItem('zap_membership_tier', upgrade.plan);
+        setVerifiedPaymentReceipt({
+          ...upgrade,
+          syncedToFirebase: true
+        });
+        toast.success(
+          `Payment verified! Your ${upgrade.plan.toUpperCase()} plan is active and updated in Firebase.`
+        );
+      } catch (err) {
+        if (import.meta.env.DEV) {
+          console.error('Failed to persist verified Paystack membership to Firestore:', err);
+        }
+        setVerifiedPaymentReceipt({
+          ...upgrade,
+          syncedToFirebase: false
+        });
+        toast.error(
+          'Payment verified, but updating Firebase failed. Please check your connection or Firestore rules.'
+        );
+      }
+    })();
+  }, [pendingVerifiedUpgrade, authReady, user?.uid, toast]);
 
   // Subscribe to Firebase Auth state & hydrate synced Firestore workspace
   useEffect(() => {
@@ -162,6 +284,7 @@ export default function App() {
       if (!firebaseUser) {
         cloudHydratedUidRef.current = null;
         dispatch(setAuthUser(null));
+        setAuthReady(true);
         return;
       }
 
@@ -207,10 +330,13 @@ export default function App() {
         }
       } catch (err) {
         if (import.meta.env.DEV) {
-          console.error('Failed to sync authenticated user to Firestore:', err);
+          console.warn('Firestore user sync fell back to local profile:', err);
         }
         const displayName = firebaseUser.displayName || 'Google User';
         const parts = displayName.trim().split(/\s+/);
+        const cachedTier = localStorage.getItem('zap_membership_tier');
+        const fallbackTier: MembershipTier =
+          cachedTier === 'gold' || cachedTier === 'platinum' ? cachedTier : 'silver';
         dispatch(
           setAuthUser({
             uid: firebaseUser.uid,
@@ -218,11 +344,13 @@ export default function App() {
             lastName: parts.slice(1).join(' ') || 'User',
             email: (firebaseUser.email || '').toLowerCase(),
             registrationDate: new Date().toISOString().split('T')[0],
-            membershipTier: 'silver',
+            membershipTier: fallbackTier,
             avatarUrl: firebaseUser.photoURL || undefined,
             provider: 'google'
           })
         );
+      } finally {
+        setAuthReady(true);
       }
     });
 
@@ -230,10 +358,15 @@ export default function App() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (user?.membershipTier && user.membershipTier !== membershipTier) {
+    if (
+      user?.membershipTier &&
+      user.membershipTier !== membershipTier &&
+      !pendingVerifiedUpgrade &&
+      !verifiedPaymentReceipt
+    ) {
       setMembershipTier(user.membershipTier);
     }
-  }, [user, membershipTier]);
+  }, [user, membershipTier, pendingVerifiedUpgrade, verifiedPaymentReceipt]);
 
   // Persist to LocalStorage immediately
   useEffect(() => {
@@ -275,19 +408,46 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [user?.uid, masterProfile, applications, outreachRecords, savedJobAlerts, monthlyQuota]);
 
-  const handleSelectMembershipTier = async (newTier: MembershipTier) => {
+  const handleSelectMembershipTier = async (
+    newTier: MembershipTier,
+    payment?: MembershipPaymentMetadata
+  ) => {
     setMembershipTier(newTier);
     dispatch(updateMembershipTier(newTier));
     localStorage.setItem('zap_membership_tier', newTier);
 
+    const tierTitle =
+      newTier === 'platinum'
+        ? 'Platinum VIP'
+        : newTier === 'gold'
+        ? 'Gold Member'
+        : 'Silver (Free Mode)';
+
     if (user?.uid) {
       try {
-        await updateUserMembershipInFirestore(user.uid, newTier);
+        await updateUserMembershipInFirestore(user.uid, newTier, payment);
+        if (payment && (newTier === 'gold' || newTier === 'platinum')) {
+          setVerifiedPaymentReceipt({
+            plan: newTier,
+            reference: payment.reference,
+            channel: payment.channel || 'paystack',
+            amount: payment.amount || (newTier === 'gold' ? 499 : 999),
+            currency: payment.currency || 'GBP',
+            paidAt: payment.paidAt || new Date().toISOString(),
+            syncedToFirebase: true
+          });
+          toast.success(`Payment confirmed! ${tierTitle} is active and updated in Firebase.`);
+        } else {
+          toast.success(`Your plan is now ${tierTitle}.`);
+        }
       } catch (err) {
         if (import.meta.env.DEV) {
           console.error('Failed to persist membership tier to Firestore:', err);
         }
+        toast.error('Plan updated locally, but could not sync to Firebase right now.');
       }
+    } else {
+      toast.success(`Your plan is now ${tierTitle}.`);
     }
   };
 
@@ -376,15 +536,18 @@ export default function App() {
         atsAnalysis: nextAts
       };
       handleUpdateActiveApp(updatedApp);
+      const msg = `Added "${kw}"${includeBullet ? ' with an achievement bullet' : ''} — ATS score updated to ${nextAts.score}%.`;
       setParseStatus({
         type: 'success',
-        message: `Added "${kw}"${includeBullet ? ' with an achievement bullet' : ''} — ATS score updated to ${nextAts.score}%.`
+        message: msg
       });
+      toast.success(msg);
     } catch {
       handleUpdateActiveApp({
         ...activeGeneratedApp,
         tailoredResume: updatedResume
       });
+      toast.error(`Added "${kw}", but live ATS re-scoring failed. Please try again.`);
     } finally {
       setIsRescoringAts(false);
     }
@@ -400,7 +563,8 @@ export default function App() {
     applicationUrl?: string;
   }): Promise<TailoredApplication | null> => {
     if (membershipTier === 'silver' && activeMonthlyCount >= 2) {
-      setIsMembershipModalOpen(true);
+      toast.error('Monthly Silver limit reached (2/2). Upgrade to Gold for unlimited tailoring.');
+      navigateToTab('membership');
       return null;
     }
 
@@ -430,6 +594,7 @@ export default function App() {
           message: formatted.message,
           devDetails: formatted.devDetails
         });
+        toast.error(formatted.message);
         return null;
       }
 
@@ -480,6 +645,7 @@ export default function App() {
         count: prev.monthKey === currentMonthKey ? prev.count + 1 : 1
       }));
 
+      toast.success(`Tailored application ready for ${finalJobTitle}!`);
       return newApp;
     } catch (err: any) {
       if (import.meta.env.DEV) {
@@ -495,6 +661,7 @@ export default function App() {
         message: formatted.message,
         devDetails: formatted.devDetails
       });
+      toast.error(formatted.message);
       return null;
     } finally {
       setIsGenerating(false);
@@ -534,6 +701,7 @@ export default function App() {
           message: formatted.message,
           devDetails: formatted.devDetails
         });
+        toast.error(formatted.message);
         return;
       }
 
@@ -557,6 +725,7 @@ export default function App() {
           'Resume parsed successfully! Summary, Contact, Experience, Skills, and Education are loaded into your Master Profile.',
         showJobsCta: true
       });
+      toast.success('CV parsed and loaded into your Master Profile.');
     } catch (err: any) {
       if (import.meta.env.DEV) {
         console.error('Parse resume error:', err);
@@ -571,6 +740,7 @@ export default function App() {
         message: formatted.message,
         devDetails: formatted.devDetails
       });
+      toast.error(formatted.message);
     } finally {
       setIsParsing(false);
     }
@@ -584,6 +754,7 @@ export default function App() {
           : a
       )
     );
+    toast.success(`Application moved to "${newStatus}".`);
   };
 
   const handleUpdateNotes = (id: string, notes: string) => {
@@ -595,15 +766,17 @@ export default function App() {
     if (activeGeneratedApp?.id === id) {
       setActiveGeneratedApp(null);
     }
+    toast.success('Application removed from tracker.');
   };
 
   const handleSelectApplicationForView = (app: TailoredApplication) => {
     setActiveGeneratedApp(app);
-    setActiveTab('generator');
+    navigateToTab('generator');
   };
 
   const handleResetProfile = () => {
     setMasterProfile(emptyMasterProfile);
+    toast.success('Master Profile cleared.');
   };
 
   // Recruiter Outreach CRM handlers
@@ -616,6 +789,7 @@ export default function App() {
       type: 'success',
       message: `Logged outreach to ${record.agencyName}. Follow-up reminders are tracked in your Application Tracker.`
     });
+    toast.success(`Logged outreach to ${record.agencyName}.`);
   };
 
   const handleUpdateOutreachStatus = (id: string, status: OutreachStatus) => {
@@ -632,10 +806,12 @@ export default function App() {
           : r
       )
     );
+    toast.success(`Outreach status updated to "${status}".`);
   };
 
   const handleDeleteOutreachRecord = (id: string) => {
     setOutreachRecords((prev) => prev.filter((r) => r.id !== id));
+    toast.success('Outreach record removed.');
   };
 
   // Saved Job Alerts handlers
@@ -651,6 +827,7 @@ export default function App() {
           )
       )
     ]);
+    toast.success(`Saved job alert for "${alert.roleTitle}".`);
   };
 
   const handleUpdateJobAlert = (updated: SavedJobAlert) => {
@@ -659,18 +836,19 @@ export default function App() {
 
   const handleDeleteJobAlert = (alertId: string) => {
     setSavedJobAlerts((prev) => prev.filter((a) => a.id !== alertId));
+    toast.success('Job alert removed.');
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FB] text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-950">
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateToTab}
         totalApplicationsCount={applications.length}
         membershipTier={membershipTier}
-        onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
+        onOpenMembershipModal={() => navigateToTab('membership')}
         onOpenAuthModal={handleOpenAuthModal}
-        onOpenProfileDetailsModal={() => setIsUserProfileModalOpen(true)}
+        onOpenProfileDetailsModal={() => navigateToTab('account')}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
@@ -739,15 +917,16 @@ export default function App() {
             activeGeneratedApp={activeGeneratedApp}
             onSaveToTracker={(app) => {
               setApplications((prev) => [app, ...prev.filter((a) => a.id !== app.id)]);
+              toast.success('Application saved to your tracker.');
             }}
             onUpdateActiveApp={handleUpdateActiveApp}
             onAddKeywordWithRescore={handleAddKeywordWithRescore}
             isRescoringAts={isRescoringAts}
-            onGoToProfile={() => setActiveTab('profile')}
+            onGoToProfile={() => navigateToTab('profile')}
             initialJob={prefilledJob}
             membershipTier={membershipTier}
             monthlyTailorCount={activeMonthlyCount}
-            onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
+            onOpenMembershipModal={() => navigateToTab('membership')}
           />
         )}
 
@@ -762,10 +941,10 @@ export default function App() {
             onSaveJobAlert={handleSaveJobAlert}
             onUpdateJobAlert={handleUpdateJobAlert}
             onDeleteJobAlert={handleDeleteJobAlert}
-            onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
+            onOpenMembershipModal={() => navigateToTab('membership')}
             onTailorForJob={(job) => {
               setPrefilledJob(job);
-              setActiveTab('generator');
+              navigateToTab('generator');
             }}
           />
         )}
@@ -843,23 +1022,42 @@ export default function App() {
             onDeleteOutreachRecord={handleDeleteOutreachRecord}
           />
         )}
+        {/* Dedicated Account Details Page */}
+        {activeTab === 'account' && (
+          <AccountDetailsPage
+            membershipTier={membershipTier}
+            applicationsCount={applications.length}
+            monthlyTailorCount={activeMonthlyCount}
+            outreachCount={outreachRecords.length}
+            savedAlertsCount={savedJobAlerts.length}
+            onNavigateTab={navigateToTab}
+            onOpenAuthModal={handleOpenAuthModal}
+          />
+        )}
+
+        {/* Dedicated Membership Plans Page */}
+        {activeTab === 'membership' && (
+          <MembershipPage
+            currentTier={membershipTier}
+            monthlyTailorCount={activeMonthlyCount}
+            isAuthenticated={isAuthenticated}
+            userUid={user?.uid}
+            userEmail={user?.email || masterProfile?.contact?.email || ''}
+            isVerifyingPayment={isVerifyingPaystack}
+            verifiedPaymentReceipt={verifiedPaymentReceipt}
+            onClearVerifiedReceipt={() => setVerifiedPaymentReceipt(null)}
+            onSelectTier={handleSelectMembershipTier}
+            onNavigateTab={navigateToTab}
+            onOpenAuthModal={handleOpenAuthModal}
+          />
+        )}
       </main>
 
       {/* Global Application Footer */}
       <Footer
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
-      />
-
-      {/* Interactive Membership Scheme Modal */}
-      <MembershipModal
-        isOpen={isMembershipModalOpen}
-        onClose={() => setIsMembershipModalOpen(false)}
-        currentTier={membershipTier}
-        monthlyTailorCount={activeMonthlyCount}
-        userEmail={user?.email || masterProfile?.contact?.email || 'member@zapapply.app'}
-        onSelectTier={handleSelectMembershipTier}
+        setActiveTab={navigateToTab}
+        onOpenMembershipModal={() => navigateToTab('membership')}
       />
 
       {/* Authentication Modal */}
@@ -867,13 +1065,6 @@ export default function App() {
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         initialMode={authModalMode}
-      />
-
-      {/* Logged-In User Profile Details Modal */}
-      <UserProfileModal
-        isOpen={isUserProfileModalOpen}
-        onClose={() => setIsUserProfileModalOpen(false)}
-        onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
       />
 
       {/* PWA Offline Connectivity Indicator */}

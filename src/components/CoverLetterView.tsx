@@ -3,6 +3,7 @@ import { Copy, Check, Download, Pencil, FileText } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { ContactInfo } from '../types';
 import { exportTextDocumentToDocx } from '../utils/docxExporter';
+import { useToast } from '../context/ToastContext';
 
 interface CoverLetterViewProps {
   coverLetterText: string;
@@ -25,6 +26,7 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
   onRegenerateTone,
   isGenerating = false
 }) => {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isExportingDocx, setIsExportingDocx] = useState(false);
@@ -74,24 +76,36 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
   const finalFormattedLetter = getFormattedLetterText();
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(finalFormattedLetter);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    navigator.clipboard
+      .writeText(finalFormattedLetter)
+      .then(() => {
+        setCopied(true);
+        toast.success('Cover letter copied to clipboard.');
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {
+        toast.error('Could not copy cover letter.');
+      });
   };
 
   const handleDownloadPdf = () => {
-    const doc = new jsPDF('p', 'mm', 'a4');
-    doc.setFont('Helvetica', 'normal');
-    doc.setFontSize(10.5);
+    try {
+      const doc = new jsPDF('p', 'mm', 'a4');
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(10.5);
 
-    const margin = 20;
-    const pageWidth = doc.internal.pageSize.getWidth() - margin * 2;
-    const lines = doc.splitTextToSize(finalFormattedLetter, pageWidth);
-    doc.text(lines, margin, 25);
+      const margin = 20;
+      const pageWidth = doc.internal.pageSize.getWidth() - margin * 2;
+      const lines = doc.splitTextToSize(finalFormattedLetter, pageWidth);
+      doc.text(lines, margin, 25);
 
-    const safeName = (candidateName || 'Candidate').replace(/\s+/g, '_');
-    const safeCompany = displayCompanyName ? displayCompanyName.replace(/\s+/g, '_') : 'Tailored';
-    doc.save(`${safeName}_Cover_Letter_${safeCompany}.pdf`);
+      const safeName = (candidateName || 'Candidate').replace(/\s+/g, '_');
+      const safeCompany = displayCompanyName ? displayCompanyName.replace(/\s+/g, '_') : 'Tailored';
+      doc.save(`${safeName}_Cover_Letter_${safeCompany}.pdf`);
+      toast.success('Cover Letter PDF downloaded.');
+    } catch {
+      toast.error('Failed to export Cover Letter PDF.');
+    }
   };
 
   const handleDownloadDocx = async () => {
@@ -105,6 +119,9 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
         bodyText: finalFormattedLetter,
         fileName: `${safeName}_Cover_Letter_${safeCompany}.docx`
       });
+      toast.success('Cover Letter Word (.docx) downloaded.');
+    } catch {
+      toast.error('Failed to export Cover Letter Word (.docx).');
     } finally {
       setIsExportingDocx(false);
     }

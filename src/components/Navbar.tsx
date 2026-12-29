@@ -16,6 +16,7 @@ import { useAppSelector, useAppDispatch } from '../store';
 import { logoutUser } from '../store/userSlice';
 import { signOutFromFirebase } from '../firebase';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useToast } from '../context/ToastContext';
 
 interface NavbarProps {
   activeTab: string;
@@ -37,6 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenProfileDetailsModal
 }) => {
   const dispatch = useAppDispatch();
+  const toast = useToast();
   const { isAuthenticated, user } = useAppSelector((state) => state.user);
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -229,9 +231,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setProfileMenuOpen(false);
                           onOpenProfileDetailsModal();
                         }}
-                        className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors text-left cursor-pointer"
+                        className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer ${
+                          activeTab === 'account'
+                            ? 'bg-blue-50 text-blue-700 font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                        }`}
                       >
-                        <User className="w-4 h-4 text-slate-500 shrink-0" />
+                        <User
+                          className={`w-4 h-4 shrink-0 ${
+                            activeTab === 'account' ? 'text-blue-600' : 'text-slate-500'
+                          }`}
+                        />
                         <span>Account details</span>
                       </button>
 
@@ -242,11 +252,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setProfileMenuOpen(false);
                           onOpenMembershipModal();
                         }}
-                        className="w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-amber-50 hover:text-amber-950 transition-colors text-left cursor-pointer"
+                        className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer ${
+                          activeTab === 'membership'
+                            ? 'bg-amber-50 text-amber-950 font-semibold'
+                            : 'text-slate-700 hover:bg-amber-50 hover:text-amber-950'
+                        }`}
                       >
                         <span className="flex items-center gap-3">
                           <Crown className="w-4 h-4 text-amber-600 shrink-0" />
-                          <span>Upgrade membership</span>
+                          <span>Membership plans</span>
                         </span>
                         <span className="text-xs font-mono tabular-nums text-amber-700 font-semibold">
                           {membershipTier === 'silver' ? '£4.99+' : tierLabel}
@@ -262,10 +276,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setProfileMenuOpen(false);
                           try {
                             await signOutFromFirebase();
+                            dispatch(logoutUser());
+                            toast.success('Signed out of your Google account.');
+                            if (activeTab === 'account') {
+                              handleSelectTab('generator');
+                            }
                           } catch (err) {
-                            console.error('Sign out error:', err);
+                            if (import.meta.env.DEV) {
+                              console.error('Sign out error:', err);
+                            }
+                            toast.error('Could not sign out right now. Please try again.');
                           }
-                          dispatch(logoutUser());
                         }}
                         className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
                       >
@@ -303,13 +324,34 @@ export const Navbar: React.FC<NavbarProps> = ({
                       role="menuitem"
                       onClick={() => {
                         setProfileMenuOpen(false);
+                        onOpenProfileDetailsModal();
+                      }}
+                      className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer ${
+                        activeTab === 'account'
+                          ? 'bg-blue-50 text-blue-700 font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                      }`}
+                    >
+                      <User className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span>Account details</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
                         onOpenMembershipModal();
                       }}
-                      className="w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-slate-800 hover:bg-amber-50 hover:text-amber-950 transition-colors text-left cursor-pointer"
+                      className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer ${
+                        activeTab === 'membership'
+                          ? 'bg-amber-50 text-amber-950 font-semibold'
+                          : 'text-slate-800 hover:bg-amber-50 hover:text-amber-950'
+                      }`}
                     >
                       <span className="flex items-center gap-3">
                         <Crown className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Upgrade membership</span>
+                        <span>Membership plans</span>
                       </span>
                       <span className="text-xs font-mono tabular-nums font-semibold text-amber-700">
                         £4.99

@@ -9,12 +9,13 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   getDoc,
-  getDocFromServer,
   setDoc,
   updateDoc,
-  serverTimestamp
+  serverTimestamp,
+  Firestore
 } from 'firebase/firestore';
 import {
   MembershipTier,
@@ -42,7 +43,17 @@ const firebaseConfig = {
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+
+// Force HTTPS long-polling so Cloud Firestore connects reliably in preview iframes & restricted proxies
+let firestoreInstance: Firestore;
+try {
+  firestoreInstance = initializeFirestore(app, {
+    experimentalForceLongPolling: true
+  });
+} catch {
+  firestoreInstance = getFirestore(app);
+}
+export const db = firestoreInstance;
 
 // Initialize Google Analytics safely in supported browser environments
 export let analytics: Analytics | null = null;
@@ -87,6 +98,15 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function isFirestoreOfflineError(error: unknown): boolean {
+  const code = typeof (error as any)?.code === 'string' ? (error as any).code : '';
+  const message = error instanceof Error ? error.message : String(error || '');
+  return (
+    code === 'unavailable' ||
+    /client is offline|could not reach cloud firestore|backend didn't respond|network/i.test(message)
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -109,21 +129,11 @@ export function handleFirestoreError(
     operationType,
     path
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
+  if (import.meta.env.DEV && !isFirestoreOfflineError(error)) {
+    console.warn('Firestore Error:', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
-
-// Startup Firestore connection check
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-testConnection();
 
 export interface AuthenticatedUserRecord {
   uid: string;
@@ -176,10 +186,30 @@ export async function syncAuthenticatedUserToFirestore(
     firebaseUser.photoURL ||
     `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(email || firebaseUser.uid)}`;
 
+  const getLocalFallbackRecord = (): AuthenticatedUserRecord => {
+    const cachedTier = localStorage.getItem('zap_membership_tier');
+    const membershipTier: MembershipTier =
+      cachedTier === 'gold' || cachedTier === 'platinum' ? cachedTier : 'silver';
+    return {
+      uid: firebaseUser.uid,
+      firstName,
+      lastName,
+      displayName: fullDisplay,
+      email,
+      registrationDate: getFormattedDeviceDate(),
+      membershipTier,
+      avatarUrl,
+      provider: 'google'
+    };
+  };
+
   let existingSnap;
   try {
     existingSnap = await getDoc(userRef);
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      return getLocalFallbackRecord();
+    }
     handleFirestoreError(error, OperationType.GET, userPath);
   }
 
@@ -205,7 +235,9 @@ export async function syncAuthenticatedUserToFirestore(
         lastLoginAt: serverTimestamp()
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, userPath);
+      if (!isFirestoreOfflineError(error)) {
+        handleFirestoreError(error, OperationType.UPDATE, userPath);
+      }
     }
 
     return {
@@ -239,6 +271,9 @@ export async function syncAuthenticatedUserToFirestore(
   try {
     await setDoc(userRef, newUserDoc);
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      return getLocalFallbackRecord();
+    }
     handleFirestoreError(error, OperationType.CREATE, userPath);
   }
 
@@ -255,22 +290,51 @@ export async function syncAuthenticatedUserToFirestore(
   };
 }
 
+export interface MembershipPaymentMetadata {
+  provider: 'paystack';
+  reference: string;
+  channel?: string;
+  amount?: number;
+  currency?: string;
+  paidAt?: string;
+}
+
 /**
- * Updates a signed-in user's membership tier in the Firestore `users` collection.
+ * Updates a signed-in user's membership tier (and verified Paystack receipt details if provided)
+ * in the Firestore `users` collection.
  */
 export async function updateUserMembershipInFirestore(
   uid: string,
-  membershipTier: MembershipTier
+  membershipTier: MembershipTier,
+  payment?: MembershipPaymentMetadata
 ): Promise<void> {
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
+
+  const payload: Record<string, unknown> = {
+    membershipTier,
+    membershipStatus: membershipTier === 'silver' ? 'free' : 'active',
+    updatedAt: serverTimestamp()
+  };
+
+  if (payment) {
+    payload.paymentProvider = payment.provider;
+    payload.lastPaymentReference = payment.reference;
+    if (payment.channel) payload.lastPaymentChannel = payment.channel;
+    if (typeof payment.amount === 'number') payload.lastPaymentAmount = payment.amount;
+    if (payment.currency) payload.lastPaymentCurrency = payment.currency;
+    if (payment.paidAt) payload.lastPaidAt = payment.paidAt;
+    payload.membershipActivatedAt = serverTimestamp();
+  }
+
   try {
-    await updateDoc(userRef, {
-      membershipTier,
-      updatedAt: serverTimestamp()
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
+    await updateDoc(userRef, payload);
+  } catch {
+    try {
+      await setDoc(userRef, payload, { merge: true });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, userPath);
+    }
   }
 }
 
@@ -339,6 +403,9 @@ export async function loadUserWorkspaceFromFirestore(
       monthlyQuota: workspace.monthlyQuota
     };
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, userPath);
   }
 }
@@ -384,6 +451,7 @@ export async function saveUserWorkspaceToFirestore(
       workspaceUpdatedAt: serverTimestamp()
     });
   } catch (error) {
+    if (isFirestoreOfflineError(error)) return;
     // Fallback to setDoc merge if document wasn't created yet
     try {
       await setDoc(
@@ -395,6 +463,7 @@ export async function saveUserWorkspaceToFirestore(
         { merge: true }
       );
     } catch (innerError) {
+      if (isFirestoreOfflineError(innerError)) return;
       handleFirestoreError(innerError, OperationType.WRITE, userPath);
     }
   }

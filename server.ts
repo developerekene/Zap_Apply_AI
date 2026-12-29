@@ -12,6 +12,13 @@ import {
 } from './server/atsTailorEngine.ts';
 import { searchLiveJobsWithoutAiBilling } from './server/liveJobSearchEngine.ts';
 import { importJobFromPublicUrl } from './server/jobUrlImporter.ts';
+import {
+  getPaystackCurrency,
+  initializePaystackCheckout,
+  isPaystackSecretConfigured,
+  isValidPaidPlan,
+  verifyPaystackTransaction
+} from './server/paystackService.ts';
 
 dotenv.config();
 
@@ -205,6 +212,117 @@ app.post('/api/rescore-ats', (req, res) => {
       'Could not recalculate ATS score right now.'
     );
     return res.status(status).json(body);
+  }
+});
+
+// --------------------------------------------------------
+// ROUTE 6: Paystack Hosted Checkout & Payment Verification
+// --------------------------------------------------------
+app.get('/api/payments/paystack/config', (_req, res) => {
+  return res.json({
+    success: true,
+    data: {
+      configured: isPaystackSecretConfigured(),
+      currency: getPaystackCurrency()
+    }
+  });
+});
+
+app.post('/api/payments/paystack/initialize', async (req, res) => {
+  try {
+    const { plan, email, uid } = req.body || {};
+
+    if (!isValidPaidPlan(plan)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please select either the Gold or Platinum plan to continue to Paystack.'
+      });
+    }
+
+    if (typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please sign in with your Google account so we can link your Paystack receipt.'
+      });
+    }
+
+    const requestOrigin =
+      req.get('origin') ||
+      (req.get('x-forwarded-host')
+        ? `${req.get('x-forwarded-proto') || 'https'}://${req.get('x-forwarded-host')}`
+        : req.get('host')
+        ? `${req.protocol}://${req.get('host')}`
+        : undefined);
+
+    const initialized = await initializePaystackCheckout({
+      plan,
+      email,
+      uid: typeof uid === 'string' ? uid : undefined,
+      originUrl: requestOrigin
+    });
+
+    return res.json({ success: true, data: initialized });
+  } catch (error: any) {
+    if (error?.code === 'PAYSTACK_NOT_CONFIGURED') {
+      return res.status(503).json({
+        success: false,
+        code: 'PAYSTACK_NOT_CONFIGURED',
+        error: error.message
+      });
+    }
+
+    console.error('Error in paystack initialize:', error);
+    const rawMsg = error instanceof Error ? error.message : '';
+    const isKnownPaystackMsg =
+      rawMsg.startsWith('Paystack checkout initialization failed:') ||
+      rawMsg.includes('valid email address') ||
+      rawMsg.includes('valid return URL');
+
+    return res.status(isKnownPaystackMsg ? 400 : 500).json({
+      success: false,
+      error: isKnownPaystackMsg
+        ? rawMsg
+        : 'Could not connect to Paystack checkout right now. Please try again shortly.'
+    });
+  }
+});
+
+app.get('/api/payments/paystack/verify', async (req, res) => {
+  try {
+    const reference = typeof req.query.reference === 'string' ? req.query.reference : '';
+    if (!reference.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Missing Paystack payment reference.'
+      });
+    }
+
+    const verified = await verifyPaystackTransaction(reference);
+    return res.json({ success: true, data: verified });
+  } catch (error: any) {
+    if (error?.code === 'PAYSTACK_NOT_CONFIGURED') {
+      return res.status(503).json({
+        success: false,
+        code: 'PAYSTACK_NOT_CONFIGURED',
+        error: error.message
+      });
+    }
+
+    console.error('Error in paystack verify:', error);
+    const rawMsg = error instanceof Error ? error.message : '';
+    const isSafeMsg =
+      rawMsg.startsWith('Paystack verification failed:') ||
+      rawMsg.startsWith('Payment was not completed') ||
+      rawMsg.includes('Invalid Paystack payment reference') ||
+      rawMsg.includes('Payment amount did not match') ||
+      rawMsg.includes('missing a valid ZapApply membership plan');
+
+    return res.status(isSafeMsg ? 400 : 500).json({
+      success: false,
+      error: isSafeMsg
+        ? rawMsg
+        : 'We could not verify your Paystack payment right now. Please contact support with your receipt.'
+    });
   }
 });
 

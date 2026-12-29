@@ -25,6 +25,7 @@ import { CoverLetterView } from './CoverLetterView';
 import { PersonalStatementView } from './PersonalStatementView';
 import { AtsOptimizerView } from './AtsOptimizerView';
 import { InterviewPrepView } from './InterviewPrepView';
+import { useToast } from '../context/ToastContext';
 
 const GENERATION_STAGES = [
   {
@@ -109,6 +110,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
   monthlyTailorCount,
   onOpenMembershipModal
 }) => {
+  const toast = useToast();
   const [jobUrl, setJobUrl] = useState('');
   const [isImportingUrl, setIsImportingUrl] = useState(false);
   const [urlImportFeedback, setUrlImportFeedback] = useState<{
@@ -157,7 +159,10 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
   }, [isGenerating]);
 
   const handleImportJobUrl = async () => {
-    if (!jobUrl.trim()) return;
+    if (!jobUrl.trim()) {
+      toast.error('Please paste a valid job posting URL first.');
+      return;
+    }
     setIsImportingUrl(true);
     setUrlImportFeedback(null);
     try {
@@ -173,6 +178,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
           'Could not import that job link. Copy and paste the job text below instead.'
         );
         setUrlImportFeedback({ type: 'error', message: formatted.message });
+        toast.error(formatted.message);
         return;
       }
 
@@ -182,10 +188,12 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
       if (imported.jobLocation) setJobLocation(imported.jobLocation);
       if (imported.jobDescription) setJobDescription(imported.jobDescription);
 
+      const successMsg = `Imported ${imported.jobTitle || 'job posting'}${imported.companyName ? ` at ${imported.companyName}` : ''}.`;
       setUrlImportFeedback({
         type: 'success',
-        message: `Imported ${imported.jobTitle || 'job posting'}${imported.companyName ? ` at ${imported.companyName}` : ''}. Review below and click Start Generation.`
+        message: `${successMsg} Review below and click Start Generation.`
       });
+      toast.success(successMsg);
     } catch (err) {
       const formatted = formatApiErrorForClient(
         null,
@@ -193,6 +201,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
         err
       );
       setUrlImportFeedback({ type: 'error', message: formatted.message });
+      toast.error(formatted.message);
     } finally {
       setIsImportingUrl(false);
     }
@@ -206,13 +215,18 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     setJobLocation('');
     setJobDescription('');
     setCustomPrompt('');
+    toast.success('Job posting form cleared.');
   };
 
   const handleRunTailor = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!jobDescription.trim()) return;
     if (isSilverLimitReached) {
+      toast.error('Monthly Silver limit reached (2/2). Upgrade to Gold for unlimited tailoring.');
       onOpenMembershipModal();
+      return;
+    }
+    if (!jobDescription.trim()) {
+      toast.error('Please paste a job description or import a job URL first.');
       return;
     }
 
