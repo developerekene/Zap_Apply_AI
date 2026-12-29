@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Copy, Check, Download, Pencil } from 'lucide-react';
+import { Copy, Check, Download, Pencil, FileText } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { ContactInfo } from '../types';
+import { exportTextDocumentToDocx } from '../utils/docxExporter';
 
 interface CoverLetterViewProps {
   coverLetterText: string;
@@ -17,6 +18,7 @@ interface CoverLetterViewProps {
 export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
   coverLetterText,
   companyName = '',
+  jobTitle = 'Target Position',
   candidateName = 'Candidate',
   contact,
   onUpdateText,
@@ -25,6 +27,7 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isExportingDocx, setIsExportingDocx] = useState(false);
 
   const isInvalidCompany =
     !companyName ||
@@ -91,6 +94,22 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
     doc.save(`${safeName}_Cover_Letter_${safeCompany}.pdf`);
   };
 
+  const handleDownloadDocx = async () => {
+    setIsExportingDocx(true);
+    try {
+      const safeName = (candidateName || 'Candidate').replace(/\s+/g, '_');
+      const safeCompany = displayCompanyName ? displayCompanyName.replace(/\s+/g, '_') : 'Tailored';
+      await exportTextDocumentToDocx({
+        title: `Cover Letter — ${jobTitle}`,
+        subtitle: displayCompanyName ? `${candidateName} · Application for ${displayCompanyName}` : candidateName,
+        bodyText: finalFormattedLetter,
+        fileName: `${safeName}_Cover_Letter_${safeCompany}.docx`
+      });
+    } finally {
+      setIsExportingDocx(false);
+    }
+  };
+
   return (
     <div className="bg-white border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-5">
       {/* Header & Responsive Action Controls */}
@@ -100,11 +119,11 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
             Tailored Cover Letter
           </h3>
           <p className="text-xs sm:text-sm text-slate-500">
-            {displayCompanyName ? `Customized for ${displayCompanyName}` : 'Tailored for target role'} · Ready for export
+            {displayCompanyName ? `Customized for ${displayCompanyName}` : 'Tailored for target role'} · Ready for PDF &amp; Word export
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsEditing(!isEditing)}
@@ -125,13 +144,23 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
           </button>
 
           <button
+            type="button"
+            onClick={handleDownloadDocx}
+            disabled={isExportingDocx}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <FileText className="w-4 h-4 text-blue-300" />
+            <span>{isExportingDocx ? 'Exporting...' : 'DOCX'}</span>
+          </button>
+
+          <button
             id="btn-download-cover-letter-pdf"
             type="button"
             onClick={handleDownloadPdf}
-            className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span>Download PDF</span>
+            <span>PDF</span>
           </button>
         </div>
       </div>

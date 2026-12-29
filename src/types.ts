@@ -78,7 +78,30 @@ export interface AtsAnalysis {
   }[];
 }
 
-export type ApplicationStatus = 'Saved' | 'Applied' | 'Interview Scheduled' | 'Offer Received' | 'Rejected';
+export type CvTemplateId = 'executive' | 'modern' | 'compact' | 'uk_public';
+
+export interface InterviewQuestionItem {
+  id: string;
+  category: 'Technical' | 'Behavioral STAR' | 'Hiring Manager';
+  question: string;
+  focusKeyword?: string;
+  suggestedTalkingPoints: string[];
+  linkedRole?: string;
+}
+
+export interface InterviewPrepKit {
+  technicalQuestions: InterviewQuestionItem[];
+  behavioralPrompts: InterviewQuestionItem[];
+  questionsToAsk: string[];
+  completedIds?: string[];
+}
+
+export type ApplicationStatus =
+  | 'Saved'
+  | 'Applied'
+  | 'Interview Scheduled'
+  | 'Offer Received'
+  | 'Rejected';
 
 export interface TailoredApplication {
   id: string;
@@ -94,6 +117,8 @@ export interface TailoredApplication {
   coverLetter: string;
   personalStatement?: string;
   atsAnalysis: AtsAnalysis;
+  interviewPrep?: InterviewPrepKit;
+  selectedTemplate?: CvTemplateId;
   salaryExpectation?: string;
   applicationUrl?: string;
   totalYearsOfExperience?: string;
@@ -139,6 +164,37 @@ export interface RecruitmentAgency {
   directOutreachTip?: string;
 }
 
+export type OutreachStatus = 'Contacted' | 'Follow-Up Sent' | 'Replied' | 'Closed';
+
+export interface OutreachRecord {
+  id: string;
+  agencyId: string;
+  agencyName: string;
+  consultantName?: string;
+  contactEmail?: string;
+  location: string;
+  targetRole: string;
+  dateContacted: string; // YYYY-MM-DD
+  lastFollowUpDate?: string;
+  status: OutreachStatus;
+  notes?: string;
+}
+
+export interface SavedJobAlert {
+  id: string;
+  roleTitle: string;
+  location: string;
+  workMode: 'All' | 'Remote' | 'Hybrid' | 'On-site';
+  createdAt: string;
+  lastCheckedAt?: string;
+  lastMatchCount?: number;
+}
+
+export interface MonthlyQuotaUsage {
+  monthKey: string; // YYYY-MM
+  count: number;
+}
+
 export type MembershipTier = 'silver' | 'gold' | 'platinum';
 
 export interface MembershipPlan {
@@ -153,4 +209,3 @@ export interface MembershipPlan {
   highlight?: boolean;
   buttonLabel: string;
 }
-

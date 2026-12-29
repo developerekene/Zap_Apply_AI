@@ -1,21 +1,56 @@
-import React from 'react';
-import { CheckCircle2, AlertTriangle, TrendingUp, ShieldCheck, Plus } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  CheckCircle2,
+  AlertTriangle,
+  TrendingUp,
+  ShieldCheck,
+  Plus,
+  Sparkles,
+  Loader2
+} from 'lucide-react';
 import { AtsAnalysis } from '../types';
 
 interface AtsOptimizerViewProps {
   atsAnalysis: AtsAnalysis;
   jobTitle?: string;
   companyName?: string;
-  onAddKeywordToResume?: (keyword: string) => void;
+  onAddKeywordToResume?: (keyword: string, includeBullet?: boolean) => Promise<void> | void;
+  isRescoring?: boolean;
 }
 
 export const AtsOptimizerView: React.FC<AtsOptimizerViewProps> = ({
   atsAnalysis,
   jobTitle,
   companyName,
-  onAddKeywordToResume
+  onAddKeywordToResume,
+  isRescoring = false
 }) => {
   const score = atsAnalysis.score || 0;
+  const prevScoreRef = useRef<number>(score);
+  const [scoreDelta, setScoreDelta] = useState<number>(0);
+  const [addingKeyword, setAddingKeyword] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (score !== prevScoreRef.current) {
+      const diff = score - prevScoreRef.current;
+      prevScoreRef.current = score;
+      if (diff !== 0) {
+        setScoreDelta(diff);
+        const timer = setTimeout(() => setScoreDelta(0), 4000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [score]);
+
+  const handleAdd = async (kw: string, includeBullet: boolean) => {
+    if (!onAddKeywordToResume) return;
+    setAddingKeyword(kw);
+    try {
+      await onAddKeywordToResume(kw, includeBullet);
+    } finally {
+      setAddingKeyword(null);
+    }
+  };
 
   const scoreAccent =
     score >= 85
@@ -31,16 +66,7 @@ export const AtsOptimizerView: React.FC<AtsOptimizerViewProps> = ({
       ? 'bg-amber-500'
       : 'bg-rose-500';
 
-  const missingList =
-    atsAnalysis.missingKeywords && atsAnalysis.missingKeywords.length > 0
-      ? atsAnalysis.missingKeywords
-      : [
-          'Senior Leadership',
-          'TypeScript Architecture',
-          'Cross-Functional Strategy',
-          'CI/CD Pipelines',
-          'Performance Metrics'
-        ];
+  const missingList = atsAnalysis.missingKeywords || [];
 
   const recommendationList =
     atsAnalysis.keyRecommendations && atsAnalysis.keyRecommendations.length > 0
@@ -58,7 +84,7 @@ export const AtsOptimizerView: React.FC<AtsOptimizerViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
-              ATS Compatibility Audit
+              Live Interactive ATS Compatibility Audit
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
               {jobTitle
@@ -66,22 +92,32 @@ export const AtsOptimizerView: React.FC<AtsOptimizerViewProps> = ({
                 : 'Job Description Keyword Alignment'}
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Evaluated against enterprise ATS parsers (Workday, Greenhouse, Lever, Taleo) for semantic keyword match, clean parsing structure, and measurable impact.
+              Click <strong className="text-white">+ Add</strong> on any missing keyword you genuinely possess to inject it into your tailored CV and watch your ATS score recalculate in real time.
             </p>
           </div>
 
           {/* Score Metrics Cluster */}
-          <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:min-w-[360px]">
+          <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:min-w-[380px]">
             <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between">
-              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Overall Match
-              </span>
-              <span className={`font-mono tabular-nums text-2xl sm:text-3xl font-bold mt-1.5 ${scoreAccent}`}>
-                {score}%
-              </span>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Overall Match
+                </span>
+                {isRescoring && <Loader2 className="w-3.5 h-3.5 text-blue-300 animate-spin" />}
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-1.5">
+                <span className={`font-mono tabular-nums text-2xl sm:text-3xl font-bold ${scoreAccent}`}>
+                  {score}%
+                </span>
+                {scoreDelta > 0 && (
+                  <span className="font-mono tabular-nums text-xs font-bold text-emerald-400">
+                    +{scoreDelta}%
+                  </span>
+                )}
+              </div>
               <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-2">
                 <div
-                  className={`h-full rounded-full ${scoreBarColor}`}
+                  className={`h-full rounded-full transition-all duration-500 ${scoreBarColor}`}
                   style={{ width: `${Math.min(100, Math.max(0, score))}%` }}
                 />
               </div>
@@ -129,22 +165,30 @@ export const AtsOptimizerView: React.FC<AtsOptimizerViewProps> = ({
 
           {atsAnalysis.matchedKeywords && atsAnalysis.matchedKeywords.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {atsAnalysis.matchedKeywords.map((kw, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-emerald-50/80 text-emerald-900 border border-emerald-200/70"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>{kw}</span>
-                </span>
-              ))}
+              {atsAnalysis.matchedKeywords.map((kw, i) => {
+                const count = atsAnalysis.keywordDensity?.[kw];
+                return (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-emerald-50/80 text-emerald-900 border border-emerald-200/70"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>{kw}</span>
+                    {count && count > 1 && (
+                      <span className="font-mono tabular-nums text-[10px] text-emerald-700/80">
+                        ×{count}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
             </div>
           ) : (
             <p className="text-sm text-slate-500">No key matches detected yet.</p>
           )}
         </section>
 
-        {/* Missing Keywords */}
+        {/* Missing Keywords (Interactive Live Add + Optional Bullet Injection) */}
         <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
             <div className="flex items-center gap-2">
@@ -152,33 +196,58 @@ export const AtsOptimizerView: React.FC<AtsOptimizerViewProps> = ({
               <h2 className="font-display text-base font-bold text-slate-900">
                 Missing Terms{' '}
                 <span className="font-mono tabular-nums text-slate-400 font-medium">
-                  ({atsAnalysis.missingKeywords?.length || 0})
+                  ({missingList.length})
                 </span>
               </h2>
             </div>
-            <span className="text-xs font-semibold text-amber-700">High Impact</span>
+            <span className="text-xs font-semibold text-amber-700">Live Score Boost</span>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {missingList.map((kw, i) => (
-              <div
-                key={i}
-                className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-xl text-xs sm:text-sm font-medium bg-amber-50/80 text-amber-950 border border-amber-200/80"
-              >
-                <span>{kw}</span>
-                {onAddKeywordToResume && (
-                  <button
-                    type="button"
-                    onClick={() => onAddKeywordToResume(kw)}
-                    className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+          {missingList.length === 0 ? (
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>All key job description terms are now covered in your tailored CV.</span>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {missingList.map((kw, i) => {
+                const busy = addingKeyword === kw;
+                return (
+                  <div
+                    key={i}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/70"
                   >
-                    <Plus className="w-3 h-3" />
-                    <span>Add</span>
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+                    <span className="text-xs sm:text-sm font-semibold text-amber-950 pl-1">
+                      {kw}
+                    </span>
+                    {onAddKeywordToResume && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy || isRescoring}
+                          onClick={() => handleAdd(kw, false)}
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Skill</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || isRescoring}
+                          onClick={() => handleAdd(kw, true)}
+                          title={`Add "${kw}" to skills and insert a ready-to-edit achievement bullet`}
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                          <Sparkles className="w-3 h-3 text-blue-300" />
+                          <span>+ Skill &amp; Bullet</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 

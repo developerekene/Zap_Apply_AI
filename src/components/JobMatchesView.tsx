@@ -18,15 +18,34 @@ import {
   UserCheck,
   Send,
   Check,
-  Compass
+  Compass,
+  Bell,
+  BookmarkPlus,
+  Trash2,
+  CheckCircle2,
+  Copy
 } from 'lucide-react';
-import { ResumeData, JobMatchItem, RecruitmentAgency, MembershipTier } from '../types';
+import {
+  ResumeData,
+  JobMatchItem,
+  RecruitmentAgency,
+  MembershipTier,
+  OutreachRecord,
+  SavedJobAlert
+} from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
+import { formatApiErrorForClient } from '../utils/formatClientError';
 import heroBackdrop from '../assets/images/hero_editorial_backdrop_1798540091789.jpg';
 
 interface JobMatchesViewProps {
   masterProfile: ResumeData;
   membershipTier: MembershipTier;
+  outreachRecords: OutreachRecord[];
+  savedJobAlerts: SavedJobAlert[];
+  onLogOutreach: (record: OutreachRecord) => void;
+  onSaveJobAlert: (alert: SavedJobAlert) => void;
+  onUpdateJobAlert: (alert: SavedJobAlert) => void;
+  onDeleteJobAlert: (alertId: string) => void;
   onOpenMembershipModal: () => void;
   onTailorForJob: (job: {
     jobTitle: string;
@@ -39,6 +58,12 @@ interface JobMatchesViewProps {
 export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
   masterProfile,
   membershipTier,
+  outreachRecords,
+  savedJobAlerts,
+  onLogOutreach,
+  onSaveJobAlert,
+  onUpdateJobAlert,
+  onDeleteJobAlert,
   onOpenMembershipModal,
   onTailorForJob
 }) => {
@@ -59,7 +84,12 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
   const [agencies, setAgencies] = useState<RecruitmentAgency[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorDevDetails, setErrorDevDetails] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+  const [copiedFollowUpId, setCopiedFollowUpId] = useState<string | null>(null);
+  const [loggingAgencyId, setLoggingAgencyId] = useState<string | null>(null);
+  const [consultantDraft, setConsultantDraft] = useState('');
+  const [alertSavedToast, setAlertSavedToast] = useState(false);
 
   const encodedTitle = encodeURIComponent(searchTitle || detectedTitle);
   const encodedLoc = encodeURIComponent(searchLocation || detectedLocation);
@@ -72,23 +102,34 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
     indeed: isUK
       ? `https://uk.indeed.com/jobs?q=${encodedTitle}&l=${encodedLoc}`
       : `https://www.indeed.com/jobs?q=${encodedTitle}&l=${encodedLoc}`,
-    googleJobs: `https://www.google.com/search?q=${encodeURIComponent(`${searchTitle} jobs in ${searchLocation} apply`)}&ibp=htl;jobs`,
-    reed: isUK
-      ? `https://www.reed.co.uk/jobs/${encodeURIComponent((searchTitle || 'developer').toLowerCase().replace(/\s+/g, '-'))}-jobs`
-      : undefined
+    googleJobs: `https://www.google.com/search?q=${encodeURIComponent(`${searchTitle} jobs in ${searchLocation} apply`)}&ibp=htl;jobs`
   };
 
-  const fetchMatchingJobs = async () => {
+  const fetchMatchingJobs = async (override?: {
+    title?: string;
+    location?: string;
+    workMode?: 'All' | 'Remote' | 'Hybrid' | 'On-site';
+    alertToUpdate?: SavedJobAlert;
+  }) => {
+    const queryTitle = override?.title || searchTitle || detectedTitle;
+    const queryLocation = override?.location || searchLocation || detectedLocation;
+    const modeToApply = override?.workMode || workModeFilter;
+
+    if (override?.title) setSearchTitle(override.title);
+    if (override?.location) setSearchLocation(override.location);
+    if (override?.workMode) setWorkModeFilter(override.workMode);
+
     setIsLoading(true);
     setErrorMsg(null);
+    setErrorDevDetails(null);
     try {
       const res = await fetch('/api/gemini/search-matching-jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          jobTitle: searchTitle || detectedTitle,
+          jobTitle: queryTitle,
           yearsOfExperience: expAudit.text,
-          location: searchLocation || detectedLocation,
+          location: queryLocation,
           skills: masterProfile.skills.technical,
           keywords: masterProfile.skills.toolsAndFrameworks?.slice(0, 4).join(', ')
         })
@@ -96,14 +137,40 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to search matching roles.');
+        const formatted = formatApiErrorForClient(
+          data,
+          'We could not load live job matches right now. Please try again shortly.'
+        );
+        setErrorMsg(formatted.message);
+        setErrorDevDetails(formatted.devDetails || null);
+        return;
       }
 
-      setJobs(data.data.jobs || []);
+      const returnedJobs: JobMatchItem[] = data.data.jobs || [];
+      setJobs(returnedJobs);
       setAgencies(data.data.recruitmentAgencies || []);
+
+      if (override?.alertToUpdate) {
+        const matchingCount = returnedJobs.filter((j) =>
+          modeToApply === 'All' ? true : j.workMode === modeToApply
+        ).length;
+        onUpdateJobAlert({
+          ...override.alertToUpdate,
+          lastCheckedAt: new Date().toISOString().split('T')[0],
+          lastMatchCount: matchingCount
+        });
+      }
     } catch (err: any) {
-      console.error('Job search error:', err);
-      setErrorMsg(err.message || 'Could not retrieve live job listings.');
+      if (import.meta.env.DEV) {
+        console.error('Job search error:', err);
+      }
+      const formatted = formatApiErrorForClient(
+        null,
+        'We could not retrieve live job listings right now. Please try again shortly.',
+        err
+      );
+      setErrorMsg(formatted.message);
+      setErrorDevDetails(formatted.devDetails || null);
     } finally {
       setIsLoading(false);
     }
@@ -124,6 +191,45 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
     setTimeout(() => setCopiedEmail(null), 2500);
   };
 
+  const handleCreateJobAlert = () => {
+    const newAlert: SavedJobAlert = {
+      id: `alert-${Date.now()}`,
+      roleTitle: searchTitle.trim() || detectedTitle,
+      location: searchLocation.trim() || detectedLocation,
+      workMode: workModeFilter,
+      createdAt: new Date().toISOString().split('T')[0],
+      lastCheckedAt: new Date().toISOString().split('T')[0],
+      lastMatchCount: filteredJobs.length
+    };
+    onSaveJobAlert(newAlert);
+    setAlertSavedToast(true);
+    setTimeout(() => setAlertSavedToast(false), 3000);
+  };
+
+  const handleConfirmOutreachLog = (agency: RecruitmentAgency) => {
+    const record: OutreachRecord = {
+      id: `outreach-${Date.now()}`,
+      agencyId: agency.id,
+      agencyName: agency.name,
+      consultantName: consultantDraft.trim() || undefined,
+      contactEmail: agency.contactEmail,
+      location: agency.location,
+      targetRole: searchTitle || detectedTitle,
+      dateContacted: new Date().toISOString().split('T')[0],
+      status: 'Contacted'
+    };
+    onLogOutreach(record);
+    setLoggingAgencyId(null);
+    setConsultantDraft('');
+  };
+
+  const handleCopyAgencyFollowUp = (agency: RecruitmentAgency) => {
+    const followUp = `Dear ${agency.name} Recruitment Team,\n\nI am following up on my recent inquiry regarding ${searchTitle || detectedTitle} opportunities in ${searchLocation || detectedLocation}. With ${expAudit.text} of verified experience in ${masterProfile.skills.technical.slice(0, 4).join(', ') || 'my core discipline'}, I remain actively open to new mandates and would welcome a brief introductory call.\n\nBest regards,\n${masterProfile.contact.fullName || 'Candidate'}\n${masterProfile.contact.phone || ''}`;
+    navigator.clipboard.writeText(followUp);
+    setCopiedFollowUpId(agency.id);
+    setTimeout(() => setCopiedFollowUpId(null), 2500);
+  };
+
   return (
     <div className="space-y-6">
       {/* Editorial Obsidian Hero Banner */}
@@ -142,7 +248,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
         <div className="relative z-10 p-5 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
-              <span>Direct Careers & Headhunter Search</span>
+              <span>Direct Careers, Job Alerts &amp; Headhunter CRM</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span className="font-mono tabular-nums text-emerald-300">{expAudit.text} Verified</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
@@ -154,8 +260,8 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
             </h1>
 
             <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
-              Discover live openings on official company career sites and connect directly with headhunters placing{' '}
-              <span className="font-semibold text-white">{detectedTitle}</span> talent in{' '}
+              Discover live openings, save reusable job alerts, and track direct headhunter outreach for{' '}
+              <span className="font-semibold text-white">{detectedTitle}</span> roles in{' '}
               <span className="font-semibold text-white">{detectedLocation}</span>.
             </p>
           </div>
@@ -181,7 +287,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
         </div>
       </section>
 
-      {/* Search & Controls Surface */}
+      {/* Search, Save Alert & Filter Controls Surface */}
       <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
         <form
           onSubmit={(e) => {
@@ -190,7 +296,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
           }}
           className="grid grid-cols-1 md:grid-cols-12 gap-3"
         >
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -202,7 +308,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
             />
           </div>
 
-          <div className="md:col-span-4 relative">
+          <div className="md:col-span-3 relative">
             <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -223,7 +329,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
               {isLoading ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
-                  <span>Searching Web...</span>
+                  <span>Searching...</span>
                 </>
               ) : (
                 <>
@@ -233,7 +339,78 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
               )}
             </button>
           </div>
+
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              id="btn-save-job-alert"
+              onClick={handleCreateJobAlert}
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {alertSavedToast ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Saved</span>
+                </>
+              ) : (
+                <>
+                  <BookmarkPlus className="w-4 h-4 text-blue-300 shrink-0" />
+                  <span>Save Alert</span>
+                </>
+              )}
+            </button>
+          </div>
         </form>
+
+        {/* Saved Job Alerts Strip */}
+        {savedJobAlerts.length > 0 && (
+          <div className="pt-3 border-t border-slate-100 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <Bell className="w-3.5 h-3.5 text-blue-600" />
+              <span>Saved Job Alerts ({savedJobAlerts.length})</span>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {savedJobAlerts.map((alert) => (
+                <div
+                  key={alert.id}
+                  className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      fetchMatchingJobs({
+                        title: alert.roleTitle,
+                        location: alert.location,
+                        workMode: alert.workMode,
+                        alertToUpdate: alert
+                      })
+                    }
+                    className="text-left hover:text-blue-600 transition-colors cursor-pointer"
+                  >
+                    <span className="font-bold text-slate-900">{alert.roleTitle}</span>
+                    <span className="text-slate-500"> · {alert.location}</span>
+                    {alert.workMode !== 'All' && (
+                      <span className="text-slate-500"> · {alert.workMode}</span>
+                    )}
+                    {typeof alert.lastMatchCount === 'number' && (
+                      <span className="ml-1.5 font-mono tabular-nums font-bold text-emerald-700">
+                        ({alert.lastMatchCount})
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteJobAlert(alert.id)}
+                    className="p-1 text-slate-400 hover:text-rose-600 rounded-md cursor-pointer"
+                    aria-label={`Delete alert for ${alert.roleTitle}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Primary Mode Tabs + Direct Web Portals */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-4 border-t border-slate-100">
@@ -274,7 +451,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
             </button>
           </div>
 
-          {/* Direct Web Shortcuts (horizontally scrollable on small mobile) */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
             <span className="text-slate-400 font-semibold uppercase tracking-wider text-[11px] shrink-0">
               Web Portals:
@@ -320,7 +496,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
           </div>
         </div>
 
-        {/* Work Mode Filter Row */}
         {activeTab === 'direct_company' && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
             <span className="text-slate-500 font-medium text-xs flex items-center gap-1.5 shrink-0 mr-1">
@@ -347,12 +522,24 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
 
       {/* Error Alert */}
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <span>{errorMsg}</span>
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-sm flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
+            <span className="block font-medium">{errorMsg}</span>
+            {import.meta.env.DEV && errorDevDetails && (
+              <details className="text-[11px] text-rose-900/80 bg-white/70 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                <summary className="cursor-pointer font-semibold select-none">
+                  Developer diagnostics (hidden in production)
+                </summary>
+                <pre className="mt-1.5 whitespace-pre-wrap break-all font-mono text-[10.5px] leading-relaxed">
+                  {errorDevDetails}
+                </pre>
+              </details>
+            )}
+          </div>
           <button
             type="button"
-            onClick={fetchMatchingJobs}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+            onClick={() => fetchMatchingJobs()}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer shrink-0"
           >
             Retry Search
           </button>
@@ -367,7 +554,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
             Scanning Direct Employer Websites &amp; Recruiter Networks
           </h3>
           <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-            Checking official company career boards and verified agencies for{' '}
+            Checking live openings and verified agencies for{' '}
             <span className="font-semibold text-slate-700">{searchTitle}</span> matching{' '}
             <span className="font-semibold text-slate-700">{expAudit.text}</span> in {searchLocation}.
           </p>
@@ -384,7 +571,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
               type="button"
               onClick={() => {
                 setWorkModeFilter('All');
-                fetchMatchingJobs();
+                fetchMatchingJobs({ workMode: 'All' });
               }}
               className="mt-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer"
             >
@@ -395,14 +582,12 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
             {filteredJobs.map((job, idx) => {
               const directCareersUrl = job.companyCareersUrl || job.applyUrl;
-
               return (
                 <article
                   key={job.id || idx}
                   className="bg-white border border-slate-200/80 hover:border-slate-300 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4 group"
                 >
                   <div className="space-y-3.5">
-                    {/* Unboxed inline metadata row (zero pill clutter) */}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1.5 font-mono tabular-nums font-bold text-emerald-700">
                         <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -418,7 +603,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Title & Company */}
                     <div>
                       <h3 className="font-display text-lg font-bold text-slate-950 group-hover:text-blue-600 transition-colors leading-snug">
                         {job.title}
@@ -436,7 +620,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Compensation & Source */}
                     <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 border-y border-slate-100 text-xs">
                       <span className="font-mono tabular-nums font-semibold text-slate-900">
                         {job.salaryRange || 'Competitive Market Rate'}
@@ -447,12 +630,10 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                       </span>
                     </div>
 
-                    {/* Description */}
                     <p className="text-sm text-slate-600 leading-relaxed line-clamp-3">
                       {job.description}
                     </p>
 
-                    {/* Clean inline skills list */}
                     {job.matchedSkills && job.matchedSkills.length > 0 && (
                       <p className="text-xs text-slate-500 leading-relaxed">
                         <span className="font-semibold text-slate-700">Skills: </span>
@@ -461,7 +642,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                     )}
                   </div>
 
-                  {/* Action Footer */}
                   <div className="pt-4 border-t border-slate-100 space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                       <a
@@ -486,48 +666,11 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                           });
                         }}
                         className="sm:col-span-5 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors whitespace-nowrap cursor-pointer"
-                        title="Generate tailored ATS resume, cover letter & STAR statement for this role"
                       >
                         <Zap className="w-4 h-4 text-blue-600 shrink-0" />
                         <span>Tailor with Zap</span>
                       </button>
                     </div>
-
-                    {job.portalLinks && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                        <span className="text-slate-400">Also listed on</span>
-                        <div className="flex items-center gap-2.5">
-                          {job.portalLinks.companySite && (
-                            <a
-                              href={job.portalLinks.companySite}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-emerald-700 hover:underline font-medium"
-                            >
-                              Careers Portal
-                            </a>
-                          )}
-                          <span className="text-slate-300" aria-hidden="true">·</span>
-                          <a
-                            href={job.portalLinks.linkedin}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-blue-600 hover:underline font-medium"
-                          >
-                            LinkedIn
-                          </a>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
-                          <a
-                            href={job.portalLinks.googleJobs}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-slate-700 hover:underline font-medium"
-                          >
-                            Google Jobs
-                          </a>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </article>
               );
@@ -541,19 +684,9 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
           <p className="text-sm text-slate-500 max-w-md mx-auto">
             Search specialized headhunters and executive recruiters for {searchTitle} in {searchLocation}.
           </p>
-          <a
-            href={globalPortals.recruitmentAgenciesSearch}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
-          >
-            <span>Search Top Recruitment Firms</span>
-            <ExternalLink className="w-4 h-4" />
-          </a>
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Direct Recruiter Outreach Intro Strip */}
           <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div className="flex items-start sm:items-center gap-3.5">
               <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
@@ -561,28 +694,22 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
               </div>
               <div className="space-y-0.5">
                 <h4 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                  Direct Recruiter Outreach
+                  Direct Recruiter Outreach &amp; Follow-Up CRM
                 </h4>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Consultancies actively placing candidates with your verified{' '}
-                  <span className="font-semibold text-slate-900">{expAudit.text}</span> experience. Send an intro email directly with one tap.
+                  Send your intro email, then tap <strong>Mark Contacted</strong> to schedule automatic Day 3 &amp; Day 7 follow-up reminders in your Tracker.
                 </p>
               </div>
             </div>
-
-            <a
-              href={globalPortals.recruitmentAgenciesSearch}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-xs sm:text-sm transition-colors shrink-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-            >
-              <span>Find More Agencies</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
             {agencies.map((agency, idx) => {
+              const existingOutreach = outreachRecords.find(
+                (r) => r.agencyId === agency.id || r.agencyName === agency.name
+              );
+              const isLogging = loggingAgencyId === agency.id;
+
               const outreachMailto = `mailto:${agency.contactEmail}?subject=${encodeURIComponent(
                 `Candidate Inquiry: ${searchTitle} (${expAudit.text} Experience)`
               )}&body=${encodeURIComponent(
@@ -598,7 +725,9 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 mb-1">
-                          Verified Recruitment Partner
+                          {existingOutreach
+                            ? `Outreach Logged · ${existingOutreach.status} (${existingOutreach.dateContacted})`
+                            : 'Verified Recruitment Partner'}
                         </p>
                         <h3 className="font-display text-lg font-bold text-slate-950 leading-snug">
                           {agency.name}
@@ -622,13 +751,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
 
                     <p className="text-sm text-slate-600 leading-relaxed">{agency.description}</p>
 
-                    {agency.rolesTypicallyPlaced && agency.rolesTypicallyPlaced.length > 0 && (
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        <span className="font-semibold text-slate-700">Typical Roles Placed: </span>
-                        {agency.rolesTypicallyPlaced.join(' · ')}
-                      </p>
-                    )}
-
                     {agency.directOutreachTip && (
                       <div className="bg-amber-50/70 border border-amber-200/70 rounded-xl p-3 text-xs text-amber-950 flex items-start gap-2.5 leading-relaxed">
                         <Compass className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
@@ -640,6 +762,37 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                   </div>
 
                   <div className="pt-4 border-t border-slate-100 space-y-3">
+                    {isLogging && (
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <input
+                          type="text"
+                          value={consultantDraft}
+                          onChange={(e) => setConsultantDraft(e.target.value)}
+                          placeholder="Consultant name (optional, e.g. Sarah James)"
+                          className="w-full min-h-[40px] bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base sm:text-xs text-slate-900"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLoggingAgencyId(null);
+                              setConsultantDraft('');
+                            }}
+                            className="min-h-[34px] px-3 py-1 text-xs font-semibold text-slate-600 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmOutreachLog(agency)}
+                            className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Save Outreach Log
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <a
                         href={outreachMailto}
@@ -649,16 +802,31 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                         <span>Direct Email Intro</span>
                       </a>
 
-                      <a
-                        href={agency.contactUrl || agency.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors whitespace-nowrap"
-                      >
-                        <Globe className="w-4 h-4 shrink-0" />
-                        <span>Agency Portal</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      </a>
+                      {existingOutreach ? (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAgencyFollowUp(agency)}
+                          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {copiedFollowUpId === agency.id ? (
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                          <span>
+                            {copiedFollowUpId === agency.id ? 'Follow-Up Copied' : 'Copy Follow-Up'}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setLoggingAgencyId(agency.id)}
+                          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>Mark Contacted</span>
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
@@ -670,7 +838,7 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                           title="Copy email to clipboard"
                         >
                           <Mail className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate max-w-[220px] sm:max-w-none">{agency.contactEmail}</span>
+                          <span className="truncate max-w-[200px] sm:max-w-none">{agency.contactEmail}</span>
                           {copiedEmail === agency.contactEmail && (
                             <span className="inline-flex items-center gap-0.5 text-emerald-600 font-semibold">
                               <Check className="w-3.5 h-3.5" />
@@ -679,6 +847,17 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                           )}
                         </button>
                       )}
+
+                      <a
+                        href={agency.contactUrl || agency.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[36px] inline-flex items-center gap-1 text-slate-600 hover:text-blue-600 font-semibold"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>Portal</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
 
                       {agency.contactPhone && (
                         <a
@@ -696,31 +875,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
             })}
           </div>
         </div>
-      )}
-
-      {/* Upgrade Callout for Silver Members */}
-      {membershipTier === 'silver' && (
-        <section className="bg-[#0B1120] text-white rounded-2xl p-5 sm:p-7 border border-slate-800 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-400 flex items-center gap-1.5">
-              <Crown className="w-3.5 h-3.5" />
-              <span>Gold &amp; Platinum Membership</span>
-            </p>
-            <h4 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
-              Unlock unlimited tailored CVs, direct company roles &amp; recruiter outreach
-            </h4>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
-              Upgrade to Gold (<span className="font-mono tabular-nums text-white font-semibold">£4.99/mo</span>) or Platinum (<span className="font-mono tabular-nums text-white font-semibold">£9.99/mo</span>) for unlimited ATS tailoring, custom cover letters, and STAR interview prep.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenMembershipModal}
-            className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            View Plans
-          </button>
-        </section>
       )}
     </div>
   );

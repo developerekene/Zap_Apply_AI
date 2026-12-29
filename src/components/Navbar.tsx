@@ -15,6 +15,7 @@ import { MembershipTier } from '../types';
 import { useAppSelector, useAppDispatch } from '../store';
 import { logoutUser } from '../store/userSlice';
 import { signOutFromFirebase } from '../firebase';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   activeTab: string;
@@ -133,8 +134,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Right-End Account Profile Trigger & Dropdown */}
-          <div className="relative flex items-center shrink-0" ref={profileRef}>
+          {/* Zone 3: PWA Install + Account Profile Trigger & Dropdown */}
+          <div className="relative flex items-center gap-2 shrink-0" ref={profileRef}>
+            <PWAInstallButton compact />
             <button
               type="button"
               id="btn-profile-dropdown"

@@ -79,9 +79,11 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
     setRawTextModal(false);
 
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
+    const isDocx =
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      file.name.toLowerCase().endsWith('.docx');
 
-    if (isPdf || isImage) {
+    if (isPdf || isDocx) {
       const reader = new FileReader();
       reader.onload = async (e) => {
         const result = e.target?.result as string;
@@ -89,7 +91,9 @@ export const MasterProfileEditor: React.FC<MasterProfileEditorProps> = ({
           const base64Data = result.split(',')[1] || result;
           await onParseResumeRawText({
             fileBase64: base64Data,
-            fileMimeType: isPdf ? 'application/pdf' : file.type || 'image/png',
+            fileMimeType: isPdf
+              ? 'application/pdf'
+              : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             fileName: file.name,
             fileSize: formatFileSize(file.size)
           });

@@ -1,6 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CheckCircle2, AlertCircle, X, Sparkles, Search, ShieldCheck } from 'lucide-react';
-import { ResumeData, TailoredApplication, ApplicationStatus, MembershipTier } from './types';
+import {
+  ResumeData,
+  TailoredApplication,
+  ApplicationStatus,
+  MembershipTier,
+  OutreachRecord,
+  OutreachStatus,
+  SavedJobAlert,
+  MonthlyQuotaUsage
+} from './types';
 import { emptyMasterProfile } from './mockData';
 import { Navbar } from './components/Navbar';
 import { OneClickGenerator } from './components/OneClickGenerator';
@@ -12,14 +21,23 @@ import { MembershipModal } from './components/MembershipModal';
 import { Footer } from './components/Footer';
 import { AuthModal } from './components/AuthModal';
 import { UserProfileModal } from './components/UserProfileModal';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { useAppSelector, useAppDispatch } from './store';
 import { setAuthUser, updateMembershipTier } from './store/userSlice';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
   syncAuthenticatedUserToFirestore,
-  updateUserMembershipInFirestore
+  updateUserMembershipInFirestore,
+  loadUserWorkspaceFromFirestore,
+  saveUserWorkspaceToFirestore
 } from './firebase';
+import { formatApiErrorForClient } from './utils/formatClientError';
+
+function getCurrentMonthKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
 
 export default function App() {
   const dispatch = useAppDispatch();
@@ -35,26 +53,17 @@ export default function App() {
     setIsAuthModalOpen(true);
   };
 
-  // Master Profile State with LocalStorage persistence
+  // Master Profile State
   const [masterProfile, setMasterProfile] = useState<ResumeData>(() => {
     const saved = localStorage.getItem('zap_master_profile_clean');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') {
-          return parsed;
-        }
-      } catch (e) {
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch {
         return emptyMasterProfile;
       }
     }
-    try {
-      localStorage.removeItem('zap_master_profile');
-      localStorage.removeItem('zap_master_profile_v2');
-      localStorage.removeItem('zap_is_pro');
-      localStorage.removeItem('zap_free_downloads');
-      localStorage.removeItem('zap_google_token');
-    } catch (e) {}
     return emptyMasterProfile;
   });
 
@@ -67,18 +76,67 @@ export default function App() {
         if (Array.isArray(parsed)) {
           return parsed.filter((a: any) => a.id !== 'app-sample-1');
         }
-      } catch (e) {
+      } catch {
         return [];
       }
     }
     return [];
   });
 
+  // Recruiter Outreach CRM State
+  const [outreachRecords, setOutreachRecords] = useState<OutreachRecord[]>(() => {
+    const saved = localStorage.getItem('zap_outreach_records');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
+  // Saved Job Alerts State
+  const [savedJobAlerts, setSavedJobAlerts] = useState<SavedJobAlert[]>(() => {
+    const saved = localStorage.getItem('zap_saved_job_alerts');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
+  // Monthly Tailoring Quota Usage (rolls over cleanly each YYYY-MM)
+  const [monthlyQuota, setMonthlyQuota] = useState<MonthlyQuotaUsage>(() => {
+    const currentKey = getCurrentMonthKey();
+    const saved = localStorage.getItem('zap_monthly_quota');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved) as MonthlyQuotaUsage;
+        if (parsed?.monthKey === currentKey && typeof parsed.count === 'number') {
+          return parsed;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return { monthKey: currentKey, count: 0 };
+  });
+
+  const activeMonthlyCount =
+    monthlyQuota.monthKey === getCurrentMonthKey() ? monthlyQuota.count : 0;
+
   // Navigation & Active Application View
   const [activeTab, setActiveTab] = useState<string>('generator');
   const [activeGeneratedApp, setActiveGeneratedApp] = useState<TailoredApplication | null>(null);
+  const [isRescoringAts, setIsRescoringAts] = useState(false);
 
-  // Membership Scheme State (Silver - free mode, Gold - £4.99/mo, Platinum - £9.99/mo)
+  // Membership Tier State
   const [membershipTier, setMembershipTier] = useState<MembershipTier>(() => {
     if (user?.membershipTier) return user.membershipTier;
     const saved = localStorage.getItem('zap_membership_tier');
@@ -95,10 +153,14 @@ export default function App() {
     jobDescription: string;
   } | null>(null);
 
-  // Subscribe to Firebase Auth state and sync authenticated users into the Firestore `users` collection
+  // Track whether initial cloud workspace hydration finished to avoid overwriting cloud with empty local data
+  const cloudHydratedUidRef = useRef<string | null>(null);
+
+  // Subscribe to Firebase Auth state & hydrate synced Firestore workspace
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
+        cloudHydratedUidRef.current = null;
         dispatch(setAuthUser(null));
         return;
       }
@@ -117,8 +179,36 @@ export default function App() {
             provider: 'google'
           })
         );
+
+        // Load synced workspace (Master Profile, Applications, Outreach CRM, Job Alerts, Monthly Quota)
+        try {
+          const workspace = await loadUserWorkspaceFromFirestore(userRecord.uid);
+          if (workspace) {
+            if (workspace.masterProfile && workspace.masterProfile.contact?.fullName) {
+              setMasterProfile(workspace.masterProfile);
+            }
+            if (workspace.applications && workspace.applications.length > 0) {
+              setApplications(workspace.applications);
+            }
+            if (workspace.outreachRecords && workspace.outreachRecords.length > 0) {
+              setOutreachRecords(workspace.outreachRecords);
+            }
+            if (workspace.savedJobAlerts && workspace.savedJobAlerts.length > 0) {
+              setSavedJobAlerts(workspace.savedJobAlerts);
+            }
+            if (workspace.monthlyQuota && workspace.monthlyQuota.monthKey === getCurrentMonthKey()) {
+              setMonthlyQuota(workspace.monthlyQuota);
+            }
+          }
+        } catch {
+          // Graceful local fallback if workspace read is blocked by project rules
+        } finally {
+          cloudHydratedUidRef.current = userRecord.uid;
+        }
       } catch (err) {
-        console.error('Failed to sync authenticated user to Firestore:', err);
+        if (import.meta.env.DEV) {
+          console.error('Failed to sync authenticated user to Firestore:', err);
+        }
         const displayName = firebaseUser.displayName || 'Google User';
         const parts = displayName.trim().split(/\s+/);
         dispatch(
@@ -145,6 +235,46 @@ export default function App() {
     }
   }, [user, membershipTier]);
 
+  // Persist to LocalStorage immediately
+  useEffect(() => {
+    localStorage.setItem('zap_master_profile_clean', JSON.stringify(masterProfile));
+  }, [masterProfile]);
+
+  useEffect(() => {
+    localStorage.setItem('zap_applications', JSON.stringify(applications));
+  }, [applications]);
+
+  useEffect(() => {
+    localStorage.setItem('zap_outreach_records', JSON.stringify(outreachRecords));
+  }, [outreachRecords]);
+
+  useEffect(() => {
+    localStorage.setItem('zap_saved_job_alerts', JSON.stringify(savedJobAlerts));
+  }, [savedJobAlerts]);
+
+  useEffect(() => {
+    localStorage.setItem('zap_monthly_quota', JSON.stringify(monthlyQuota));
+  }, [monthlyQuota]);
+
+  // Debounced Firestore Cloud Sync for authenticated users (prevents excessive writes on typing)
+  useEffect(() => {
+    if (!user?.uid || cloudHydratedUidRef.current !== user.uid) return;
+
+    const timer = setTimeout(() => {
+      saveUserWorkspaceToFirestore(user.uid, {
+        masterProfile,
+        applications,
+        outreachRecords,
+        savedJobAlerts,
+        monthlyQuota
+      }).catch(() => {
+        // Silently keep localStorage copy if offline or rules restrict writes
+      });
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [user?.uid, masterProfile, applications, outreachRecords, savedJobAlerts, monthlyQuota]);
+
   const handleSelectMembershipTier = async (newTier: MembershipTier) => {
     setMembershipTier(newTier);
     dispatch(updateMembershipTier(newTier));
@@ -154,7 +284,9 @@ export default function App() {
       try {
         await updateUserMembershipInFirestore(user.uid, newTier);
       } catch (err) {
-        console.error('Failed to persist membership tier to Firestore:', err);
+        if (import.meta.env.DEV) {
+          console.error('Failed to persist membership tier to Firestore:', err);
+        }
       }
     }
   };
@@ -165,26 +297,113 @@ export default function App() {
   const [parseStatus, setParseStatus] = useState<{
     type: 'success' | 'error';
     message: string;
+    devDetails?: string;
     showJobsCta?: boolean;
   } | null>(null);
 
-  // Sync state to LocalStorage
-  useEffect(() => {
-    localStorage.setItem('zap_master_profile_clean', JSON.stringify(masterProfile));
-  }, [masterProfile]);
+  // Immutable Active Application Updater (keeps active view & saved tracker synced)
+  const handleUpdateActiveApp = (updated: TailoredApplication) => {
+    const stamped: TailoredApplication = {
+      ...updated,
+      lastUpdated: new Date().toISOString().split('T')[0]
+    };
+    setActiveGeneratedApp(stamped);
+    setApplications((prev) => prev.map((a) => (a.id === stamped.id ? stamped : a)));
+  };
 
-  useEffect(() => {
-    localStorage.setItem('zap_applications', JSON.stringify(applications));
-  }, [applications]);
+  // Real-Time Interactive ATS Keyword Injection + Live Re-Scoring
+  const handleAddKeywordWithRescore = async (kw: string, includeBullet = false) => {
+    // 1. Update Master Profile technical skills
+    if (!masterProfile.skills.technical.some((s) => s.toLowerCase() === kw.toLowerCase())) {
+      setMasterProfile((prev) => ({
+        ...prev,
+        skills: {
+          ...prev.skills,
+          technical: [...prev.skills.technical, kw]
+        }
+      }));
+    }
 
-  // 1-Click Tailor Application AI Generator
+    if (!activeGeneratedApp) return;
+
+    // 2. Update tailored CV skills (and optionally add an editable bullet in the most recent role)
+    const currentTech = activeGeneratedApp.tailoredResume?.skills?.technical || [];
+    const nextTech = currentTech.some((s) => s.toLowerCase() === kw.toLowerCase())
+      ? currentTech
+      : [kw, ...currentTech];
+
+    let nextExperience = activeGeneratedApp.tailoredResume.experience || [];
+    if (includeBullet && nextExperience.length > 0) {
+      nextExperience = nextExperience.map((exp, idx) =>
+        idx === 0
+          ? {
+              ...exp,
+              achievements: [
+                ...(exp.achievements || []),
+                `Applied ${kw} practices across core workflows to improve delivery quality and reliability by 20%.`
+              ]
+            }
+          : exp
+      );
+    }
+
+    const updatedResume: ResumeData = {
+      ...activeGeneratedApp.tailoredResume,
+      skills: {
+        ...activeGeneratedApp.tailoredResume.skills,
+        technical: nextTech
+      },
+      experience: nextExperience
+    };
+
+    // 3. Re-score ATS alignment live via /api/rescore-ats
+    setIsRescoringAts(true);
+    try {
+      const res = await fetch('/api/rescore-ats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tailoredResume: updatedResume,
+          jobDescription: activeGeneratedApp.rawJobDescription || ''
+        })
+      });
+      const data = await res.json();
+      const nextAts = res.ok && data.success ? data.data : activeGeneratedApp.atsAnalysis;
+
+      const updatedApp: TailoredApplication = {
+        ...activeGeneratedApp,
+        tailoredResume: updatedResume,
+        atsAnalysis: nextAts
+      };
+      handleUpdateActiveApp(updatedApp);
+      setParseStatus({
+        type: 'success',
+        message: `Added "${kw}"${includeBullet ? ' with an achievement bullet' : ''} — ATS score updated to ${nextAts.score}%.`
+      });
+    } catch {
+      handleUpdateActiveApp({
+        ...activeGeneratedApp,
+        tailoredResume: updatedResume
+      });
+    } finally {
+      setIsRescoringAts(false);
+    }
+  };
+
+  // 1-Click Tailor Application Generator (with Silver 2/month quota tracking)
   const handleGenerateTailoredApp = async (payload: {
     jobDescription: string;
     jobTitle?: string;
     companyName?: string;
     jobLocation?: string;
     customPrompt?: string;
+    applicationUrl?: string;
   }): Promise<TailoredApplication | null> => {
+    if (membershipTier === 'silver' && activeMonthlyCount >= 2) {
+      setIsMembershipModalOpen(true);
+      return null;
+    }
+
     setIsGenerating(true);
     setParseStatus(null);
     try {
@@ -202,7 +421,16 @@ export default function App() {
 
       const responseData = await res.json();
       if (!res.ok || !responseData.success) {
-        throw new Error(responseData.error || 'Server error while tailoring application.');
+        const formatted = formatApiErrorForClient(
+          responseData,
+          'We could not generate your tailored application right now. Please try again shortly.'
+        );
+        setParseStatus({
+          type: 'error',
+          message: formatted.message,
+          devDetails: formatted.devDetails
+        });
+        return null;
       }
 
       const {
@@ -210,6 +438,7 @@ export default function App() {
         coverLetter,
         personalStatement,
         atsAnalysis,
+        interviewPrep,
         extractedJobTitle,
         extractedCompanyName,
         extractedJobLocation
@@ -221,30 +450,50 @@ export default function App() {
         rawCompany === 'Target Company' || rawCompany === 'Hiring Company' ? '' : rawCompany;
       const finalJobLocation = payload.jobLocation || extractedJobLocation || 'Remote / Hybrid';
 
+      const today = new Date().toISOString().split('T')[0];
       const newApp: TailoredApplication = {
         id: `app-${Date.now()}`,
         jobTitle: finalJobTitle,
         companyName: finalCompanyName,
         jobLocation: finalJobLocation,
         rawJobDescription: payload.jobDescription,
-        dateCreated: new Date().toISOString().split('T')[0],
-        lastUpdated: new Date().toISOString().split('T')[0],
+        dateCreated: today,
+        lastUpdated: today,
         status: 'Saved',
         notes: '',
         tailoredResume,
         coverLetter,
         personalStatement,
-        atsAnalysis
+        atsAnalysis,
+        interviewPrep,
+        selectedTemplate: 'executive',
+        applicationUrl: payload.applicationUrl
       };
 
       setActiveGeneratedApp(newApp);
       setApplications((prev) => [newApp, ...prev.filter((a) => a.id !== newApp.id)]);
+
+      // Increment monthly tailoring quota
+      const currentMonthKey = getCurrentMonthKey();
+      setMonthlyQuota((prev) => ({
+        monthKey: currentMonthKey,
+        count: prev.monthKey === currentMonthKey ? prev.count + 1 : 1
+      }));
+
       return newApp;
     } catch (err: any) {
-      console.error('Tailor application error:', err);
+      if (import.meta.env.DEV) {
+        console.error('Tailor application error:', err);
+      }
+      const formatted = formatApiErrorForClient(
+        null,
+        'We could not generate your tailored application right now. Please try again shortly.',
+        err
+      );
       setParseStatus({
         type: 'error',
-        message: 'Failed to generate tailored application: ' + err.message
+        message: formatted.message,
+        devDetails: formatted.devDetails
       });
       return null;
     } finally {
@@ -252,7 +501,7 @@ export default function App() {
     }
   };
 
-  // Parse Resume (PDF or raw text) with Gemini AI
+  // Parse Resume (PDF, DOCX, or raw text)
   const handleParseResumeData = async (payload: {
     rawText?: string;
     fileBase64?: string;
@@ -269,13 +518,23 @@ export default function App() {
         body: JSON.stringify({
           rawText: payload.rawText,
           fileBase64: payload.fileBase64,
-          fileMimeType: payload.fileMimeType
+          fileMimeType: payload.fileMimeType,
+          fileName: payload.fileName
         })
       });
 
       const responseData = await res.json();
       if (!res.ok || !responseData.success) {
-        throw new Error(responseData.error || 'Failed to parse resume text.');
+        const formatted = formatApiErrorForClient(
+          responseData,
+          'We could not extract your CV information right now. Please try again shortly.'
+        );
+        setParseStatus({
+          type: 'error',
+          message: formatted.message,
+          devDetails: formatted.devDetails
+        });
+        return;
       }
 
       const parsedResume: ResumeData = {
@@ -299,10 +558,18 @@ export default function App() {
         showJobsCta: true
       });
     } catch (err: any) {
-      console.error('Parse resume error:', err);
+      if (import.meta.env.DEV) {
+        console.error('Parse resume error:', err);
+      }
+      const formatted = formatApiErrorForClient(
+        null,
+        'We could not extract your CV information right now. Please try again shortly.',
+        err
+      );
       setParseStatus({
         type: 'error',
-        message: 'Error extracting CV information: ' + err.message
+        message: formatted.message,
+        devDetails: formatted.devDetails
       });
     } finally {
       setIsParsing(false);
@@ -310,7 +577,13 @@ export default function App() {
   };
 
   const handleUpdateStatus = (id: string, newStatus: ApplicationStatus) => {
-    setApplications((prev) => prev.map((a) => (a.id === id ? { ...a, status: newStatus } : a)));
+    setApplications((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? { ...a, status: newStatus, lastUpdated: new Date().toISOString().split('T')[0] }
+          : a
+      )
+    );
   };
 
   const handleUpdateNotes = (id: string, notes: string) => {
@@ -331,6 +604,61 @@ export default function App() {
 
   const handleResetProfile = () => {
     setMasterProfile(emptyMasterProfile);
+  };
+
+  // Recruiter Outreach CRM handlers
+  const handleLogOutreach = (record: OutreachRecord) => {
+    setOutreachRecords((prev) => [
+      record,
+      ...prev.filter((r) => r.agencyId !== record.agencyId)
+    ]);
+    setParseStatus({
+      type: 'success',
+      message: `Logged outreach to ${record.agencyName}. Follow-up reminders are tracked in your Application Tracker.`
+    });
+  };
+
+  const handleUpdateOutreachStatus = (id: string, status: OutreachStatus) => {
+    setOutreachRecords((prev) =>
+      prev.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              ...(status === 'Follow-Up Sent'
+                ? { lastFollowUpDate: new Date().toISOString().split('T')[0] }
+                : {})
+            }
+          : r
+      )
+    );
+  };
+
+  const handleDeleteOutreachRecord = (id: string) => {
+    setOutreachRecords((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  // Saved Job Alerts handlers
+  const handleSaveJobAlert = (alert: SavedJobAlert) => {
+    setSavedJobAlerts((prev) => [
+      alert,
+      ...prev.filter(
+        (a) =>
+          !(
+            a.roleTitle.toLowerCase() === alert.roleTitle.toLowerCase() &&
+            a.location.toLowerCase() === alert.location.toLowerCase() &&
+            a.workMode === alert.workMode
+          )
+      )
+    ]);
+  };
+
+  const handleUpdateJobAlert = (updated: SavedJobAlert) => {
+    setSavedJobAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+  };
+
+  const handleDeleteJobAlert = (alertId: string) => {
+    setSavedJobAlerts((prev) => prev.filter((a) => a.id !== alertId));
   };
 
   return (
@@ -355,15 +683,27 @@ export default function App() {
                 : 'bg-rose-50 border-rose-200 text-rose-950'
             }`}
           >
-            <div className="flex items-start sm:items-center gap-3">
+            <div className="flex items-start gap-3 min-w-0">
               {parseStatus.type === 'success' ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
+                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
               )}
-              <span className="text-xs sm:text-sm font-medium leading-relaxed">
-                {parseStatus.message}
-              </span>
+              <div className="space-y-1.5 min-w-0">
+                <span className="text-xs sm:text-sm font-medium leading-relaxed block">
+                  {parseStatus.message}
+                </span>
+                {import.meta.env.DEV && parseStatus.devDetails && (
+                  <details className="text-[11px] text-rose-900/80 bg-white/70 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                    <summary className="cursor-pointer font-semibold select-none">
+                      Developer diagnostics (hidden in production)
+                    </summary>
+                    <pre className="mt-1.5 whitespace-pre-wrap break-all font-mono text-[10.5px] leading-relaxed">
+                      {parseStatus.devDetails}
+                    </pre>
+                  </details>
+                )}
+              </div>
             </div>
             <div className="flex items-center justify-end gap-2 shrink-0">
               {parseStatus.type === 'success' && parseStatus.showJobsCta && (
@@ -400,18 +740,28 @@ export default function App() {
             onSaveToTracker={(app) => {
               setApplications((prev) => [app, ...prev.filter((a) => a.id !== app.id)]);
             }}
+            onUpdateActiveApp={handleUpdateActiveApp}
+            onAddKeywordWithRescore={handleAddKeywordWithRescore}
+            isRescoringAts={isRescoringAts}
             onGoToProfile={() => setActiveTab('profile')}
             initialJob={prefilledJob}
             membershipTier={membershipTier}
+            monthlyTailorCount={activeMonthlyCount}
             onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
           />
         )}
 
-        {/* AI Job Matches & Apply Links Hub */}
+        {/* Live Job Matches, Saved Alerts & Specialist Agencies Hub */}
         {activeTab === 'jobs' && (
           <JobMatchesView
             masterProfile={masterProfile}
             membershipTier={membershipTier}
+            outreachRecords={outreachRecords}
+            savedJobAlerts={savedJobAlerts}
+            onLogOutreach={handleLogOutreach}
+            onSaveJobAlert={handleSaveJobAlert}
+            onUpdateJobAlert={handleUpdateJobAlert}
+            onDeleteJobAlert={handleDeleteJobAlert}
             onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
             onTailorForJob={(job) => {
               setPrefilledJob(job);
@@ -440,21 +790,8 @@ export default function App() {
             atsAnalysis={activeGeneratedApp.atsAnalysis}
             jobTitle={activeGeneratedApp.jobTitle}
             companyName={activeGeneratedApp.companyName}
-            onAddKeywordToResume={(kw) => {
-              if (!masterProfile.skills.technical.includes(kw)) {
-                setMasterProfile({
-                  ...masterProfile,
-                  skills: {
-                    ...masterProfile.skills,
-                    technical: [...masterProfile.skills.technical, kw]
-                  }
-                });
-                setParseStatus({
-                  type: 'success',
-                  message: `Added "${kw}" to your Master Profile technical skills.`
-                });
-              }
-            }}
+            onAddKeywordToResume={handleAddKeywordWithRescore}
+            isRescoring={isRescoringAts}
           />
         )}
 
@@ -492,14 +829,18 @@ export default function App() {
           </section>
         )}
 
-        {/* Application Tracker */}
+        {/* Application Tracker (Kanban, Conversion Analytics & Recruiter CRM) */}
         {activeTab === 'tracker' && (
           <ApplicationTracker
             applications={applications}
+            outreachRecords={outreachRecords}
+            candidateName={masterProfile?.contact?.fullName || user?.firstName || 'Candidate'}
             onUpdateStatus={handleUpdateStatus}
             onUpdateNotes={handleUpdateNotes}
             onDeleteApplication={handleDeleteApplication}
             onSelectApplicationForView={handleSelectApplicationForView}
+            onUpdateOutreachStatus={handleUpdateOutreachStatus}
+            onDeleteOutreachRecord={handleDeleteOutreachRecord}
           />
         )}
       </main>
@@ -511,15 +852,17 @@ export default function App() {
         onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
       />
 
-      {/* Interactive Membership Scheme Modal (Silver, Gold, Platinum) */}
+      {/* Interactive Membership Scheme Modal */}
       <MembershipModal
         isOpen={isMembershipModalOpen}
         onClose={() => setIsMembershipModalOpen(false)}
         currentTier={membershipTier}
+        monthlyTailorCount={activeMonthlyCount}
+        userEmail={user?.email || masterProfile?.contact?.email || 'member@zapapply.app'}
         onSelectTier={handleSelectMembershipTier}
       />
 
-      {/* Authentication Modal (Login / Sign Up) */}
+      {/* Authentication Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
@@ -532,6 +875,9 @@ export default function App() {
         onClose={() => setIsUserProfileModalOpen(false)}
         onOpenMembershipModal={() => setIsMembershipModalOpen(true)}
       />
+
+      {/* PWA Offline Connectivity Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }

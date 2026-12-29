@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Copy, Check, Download, Pencil } from 'lucide-react';
+import { Copy, Check, Download, Pencil, FileText } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { ContactInfo } from '../types';
+import { exportTextDocumentToDocx } from '../utils/docxExporter';
 
 interface PersonalStatementViewProps {
   personalStatementText: string;
@@ -15,12 +16,14 @@ interface PersonalStatementViewProps {
 export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
   personalStatementText,
   companyName = '',
+  jobTitle = 'Target Role',
   candidateName = 'Candidate',
   contact,
   onUpdateText
 }) => {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isExportingDocx, setIsExportingDocx] = useState(false);
 
   const isInvalidCompany =
     !companyName ||
@@ -104,6 +107,22 @@ export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
     doc.save(`${safeName}_Personal_Statement_${safeCompany}.pdf`);
   };
 
+  const handleDownloadDocx = async () => {
+    setIsExportingDocx(true);
+    try {
+      const safeName = (candidateName || 'Candidate').replace(/\s+/g, '_');
+      const safeCompany = displayCompanyName ? displayCompanyName.replace(/\s+/g, '_') : 'Tailored';
+      await exportTextDocumentToDocx({
+        title: `STAR Supporting Statement — ${jobTitle}`,
+        subtitle: displayCompanyName ? `${candidateName} · ${displayCompanyName}` : candidateName,
+        bodyText: finalFormattedStatement,
+        fileName: `${safeName}_STAR_Statement_${safeCompany}.docx`
+      });
+    } finally {
+      setIsExportingDocx(false);
+    }
+  };
+
   const renderFormattedParagraph = (paragraph: string, idx: number) => {
     const trimmed = paragraph.trim();
     if (!trimmed) return null;
@@ -167,7 +186,7 @@ export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsEditing(!isEditing)}
@@ -188,11 +207,21 @@ export const PersonalStatementView: React.FC<PersonalStatementViewProps> = ({
 
           <button
             type="button"
+            onClick={handleDownloadDocx}
+            disabled={isExportingDocx}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <FileText className="w-4 h-4 text-blue-300" />
+            <span>{isExportingDocx ? 'Exporting...' : 'DOCX'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleDownloadPdf}
-            className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span>Download PDF</span>
+            <span>PDF</span>
           </button>
         </div>
       </div>

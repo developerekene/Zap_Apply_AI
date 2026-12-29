@@ -12,14 +12,19 @@ import {
   Loader2,
   Search,
   Check,
-  RotateCcw
+  RotateCcw,
+  Link2,
+  MessageSquare,
+  Crown
 } from 'lucide-react';
-import { ResumeData, TailoredApplication } from '../types';
+import { ResumeData, TailoredApplication, CvTemplateId, MembershipTier } from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
+import { formatApiErrorForClient } from '../utils/formatClientError';
 import { ResumePdfViewer } from './ResumePdfViewer';
 import { CoverLetterView } from './CoverLetterView';
 import { PersonalStatementView } from './PersonalStatementView';
 import { AtsOptimizerView } from './AtsOptimizerView';
+import { InterviewPrepView } from './InterviewPrepView';
 
 const GENERATION_STAGES = [
   {
@@ -45,9 +50,9 @@ const GENERATION_STAGES = [
   },
   {
     step: 4,
-    title: 'Drafting Cover Letter & STAR Statement',
-    shortLabel: 'Cover Letter & STAR',
-    desc: 'Writing personalized cover letter and STAR narrative evidence...',
+    title: 'Drafting Cover Letter, STAR & Interview Prep',
+    shortLabel: 'Docs & Prep',
+    desc: 'Writing personalized cover letter, STAR evidence, and interview prep kit...',
     icon: Mail
   },
   {
@@ -59,6 +64,8 @@ const GENERATION_STAGES = [
   }
 ];
 
+const SILVER_MONTHLY_LIMIT = 2;
+
 interface OneClickGeneratorProps {
   masterProfile: ResumeData;
   onGenerateTailoredApp: (payload: {
@@ -67,10 +74,14 @@ interface OneClickGeneratorProps {
     jobLocation: string;
     jobDescription: string;
     customPrompt?: string;
+    applicationUrl?: string;
   }) => Promise<TailoredApplication | null>;
   isGenerating: boolean;
   activeGeneratedApp: TailoredApplication | null;
   onSaveToTracker: (app: TailoredApplication) => void;
+  onUpdateActiveApp: (updated: TailoredApplication) => void;
+  onAddKeywordWithRescore: (keyword: string, includeBullet?: boolean) => Promise<void>;
+  isRescoringAts?: boolean;
   onGoToProfile?: () => void;
   initialJob?: {
     jobTitle: string;
@@ -78,8 +89,9 @@ interface OneClickGeneratorProps {
     jobLocation: string;
     jobDescription: string;
   } | null;
-  membershipTier?: string;
-  onOpenMembershipModal?: () => void;
+  membershipTier: MembershipTier;
+  monthlyTailorCount: number;
+  onOpenMembershipModal: () => void;
 }
 
 export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
@@ -88,17 +100,33 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
   isGenerating,
   activeGeneratedApp,
   onSaveToTracker,
+  onUpdateActiveApp,
+  onAddKeywordWithRescore,
+  isRescoringAts = false,
   onGoToProfile,
-  initialJob
+  initialJob,
+  membershipTier,
+  monthlyTailorCount,
+  onOpenMembershipModal
 }) => {
+  const [jobUrl, setJobUrl] = useState('');
+  const [isImportingUrl, setIsImportingUrl] = useState(false);
+  const [urlImportFeedback, setUrlImportFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
   const [jobTitle, setJobTitle] = useState(initialJob?.jobTitle || '');
   const [companyName, setCompanyName] = useState(initialJob?.companyName || '');
   const [jobLocation, setJobLocation] = useState(initialJob?.jobLocation || '');
   const [jobDescription, setJobDescription] = useState(initialJob?.jobDescription || '');
   const [customPrompt, setCustomPrompt] = useState('');
-  const [outputTab, setOutputTab] = useState<'resume' | 'cover' | 'statement' | 'ats'>('resume');
+  const [outputTab, setOutputTab] = useState<'resume' | 'cover' | 'statement' | 'ats' | 'interview'>('resume');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState(false);
   const [stageIndex, setStageIndex] = useState(0);
+
+  const isSilverLimitReached =
+    membershipTier === 'silver' && monthlyTailorCount >= SILVER_MONTHLY_LIMIT;
 
   useEffect(() => {
     if (initialJob) {
@@ -116,12 +144,11 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     }
 
     setStageIndex(0);
-
     const timeouts = [
-      setTimeout(() => setStageIndex(1), 2200),
-      setTimeout(() => setStageIndex(2), 5200),
-      setTimeout(() => setStageIndex(3), 8800),
-      setTimeout(() => setStageIndex(4), 12500)
+      setTimeout(() => setStageIndex(1), 600),
+      setTimeout(() => setStageIndex(2), 1200),
+      setTimeout(() => setStageIndex(3), 1800),
+      setTimeout(() => setStageIndex(4), 2400)
     ];
 
     return () => {
@@ -129,7 +156,51 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     };
   }, [isGenerating]);
 
+  const handleImportJobUrl = async () => {
+    if (!jobUrl.trim()) return;
+    setIsImportingUrl(true);
+    setUrlImportFeedback(null);
+    try {
+      const res = await fetch('/api/import-job-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: jobUrl.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        const formatted = formatApiErrorForClient(
+          data,
+          'Could not import that job link. Copy and paste the job text below instead.'
+        );
+        setUrlImportFeedback({ type: 'error', message: formatted.message });
+        return;
+      }
+
+      const imported = data.data;
+      if (imported.jobTitle) setJobTitle(imported.jobTitle);
+      if (imported.companyName) setCompanyName(imported.companyName);
+      if (imported.jobLocation) setJobLocation(imported.jobLocation);
+      if (imported.jobDescription) setJobDescription(imported.jobDescription);
+
+      setUrlImportFeedback({
+        type: 'success',
+        message: `Imported ${imported.jobTitle || 'job posting'}${imported.companyName ? ` at ${imported.companyName}` : ''}. Review below and click Start Generation.`
+      });
+    } catch (err) {
+      const formatted = formatApiErrorForClient(
+        null,
+        'Could not reach that job URL right now. Copy and paste the job text below.',
+        err
+      );
+      setUrlImportFeedback({ type: 'error', message: formatted.message });
+    } finally {
+      setIsImportingUrl(false);
+    }
+  };
+
   const handleClearForm = () => {
+    setJobUrl('');
+    setUrlImportFeedback(null);
     setJobTitle('');
     setCompanyName('');
     setJobLocation('');
@@ -140,13 +211,18 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
   const handleRunTailor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!jobDescription.trim()) return;
+    if (isSilverLimitReached) {
+      onOpenMembershipModal();
+      return;
+    }
 
     const result = await onGenerateTailoredApp({
       jobTitle: jobTitle.trim(),
       companyName: companyName.trim(),
       jobLocation: jobLocation.trim(),
       jobDescription,
-      customPrompt
+      customPrompt,
+      applicationUrl: jobUrl.trim() || undefined
     });
 
     if (result) {
@@ -159,6 +235,20 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     onSaveToTracker(activeGeneratedApp);
     setSaveSuccessMsg(true);
     setTimeout(() => setSaveSuccessMsg(false), 3000);
+  };
+
+  const handleToggleInterviewItem = (questionId: string) => {
+    if (!activeGeneratedApp?.interviewPrep) return;
+    const prev = activeGeneratedApp.interviewPrep.completedIds || [];
+    const exists = prev.includes(questionId);
+    const nextIds = exists ? prev.filter((id) => id !== questionId) : [...prev, questionId];
+    onUpdateActiveApp({
+      ...activeGeneratedApp,
+      interviewPrep: {
+        ...activeGeneratedApp.interviewPrep,
+        completedIds: nextIds
+      }
+    });
   };
 
   const isProfileEmpty =
@@ -190,13 +280,13 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
         <div className="relative z-10 p-5 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-3">
             <p className="text-xs sm:text-sm font-medium text-blue-300 tracking-wide">
-              1-Click Application Studio · Resume, Cover Letter &amp; STAR Statement
+              1-Click Application Studio · CV, Cover Letter, STAR &amp; Interview Prep
             </p>
             <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-[1.15]">
               Tailor your complete application to any role in seconds
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
-              Paste a job description below. ZapApply aligns your verified career timeline with essential criteria to build an ATS-ready CV, cover letter, and STAR personal statement.
+              Import a public job URL or paste a job description below. ZapApply aligns your verified career timeline to build an ATS-ready CV, cover letter, STAR statement, and interview prep kit.
             </p>
           </div>
 
@@ -257,10 +347,125 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
         </div>
       </section>
 
+      {/* Monthly Quota Meter Strip (Silver vs Gold/Platinum) */}
+      <section className="bg-white border border-slate-200/80 rounded-2xl px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {membershipTier === 'silver' ? (
+          <>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex-1 sm:flex-none min-w-0 space-y-1">
+                <div className="flex items-center gap-2 text-xs sm:text-sm">
+                  <span className="font-semibold text-slate-900">Silver Monthly Quota</span>
+                  <span className="text-slate-300">·</span>
+                  <span
+                    className={`font-mono tabular-nums font-bold ${
+                      isSilverLimitReached ? 'text-rose-600' : 'text-blue-600'
+                    }`}
+                  >
+                    {Math.min(monthlyTailorCount, SILVER_MONTHLY_LIMIT)} / {SILVER_MONTHLY_LIMIT} used
+                  </span>
+                </div>
+                <div className="w-full sm:w-56 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      isSilverLimitReached ? 'bg-rose-500' : 'bg-blue-600'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, (monthlyTailorCount / SILVER_MONTHLY_LIMIT) * 100)}%`
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenMembershipModal}
+              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <Crown className="w-4 h-4 shrink-0" />
+              <span>{isSilverLimitReached ? 'Limit Reached · Upgrade Now' : 'Unlock Unlimited (£4.99/mo)'}</span>
+            </button>
+          </>
+        ) : (
+          <div className="w-full flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="flex items-center gap-2">
+              <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="font-semibold text-slate-900 uppercase">{membershipTier} Membership</span>
+              <span className="text-slate-300">·</span>
+              <span className="text-emerald-700 font-semibold">Unlimited monthly tailorings</span>
+            </div>
+            <span className="font-mono tabular-nums text-xs text-slate-500">
+              {monthlyTailorCount} generated this month
+            </span>
+          </div>
+        )}
+      </section>
+
       {/* Main Tailoring Input Workspace */}
       <section className="bg-white border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-6">
+        {/* Paste-a-Job-URL Quick Importer */}
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="job-url-importer"
+              className="text-xs sm:text-sm font-semibold text-slate-800 inline-flex items-center gap-1.5"
+            >
+              <Link2 className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>Import directly from a public job URL</span>
+            </label>
+            <span className="text-[11px] text-slate-500 hidden sm:inline">
+              Greenhouse · Lever · Workday · Company Careers
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="job-url-importer"
+              type="url"
+              value={jobUrl}
+              onChange={(e) => setJobUrl(e.target.value)}
+              placeholder="https://boards.greenhouse.io/company/jobs/123456"
+              className="flex-1 min-h-[44px] bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              id="btn-import-job-url"
+              disabled={isImportingUrl || !jobUrl.trim()}
+              onClick={handleImportJobUrl}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              {isImportingUrl ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Importing...</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-4 h-4 text-blue-300" />
+                  <span>Import from URL</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {urlImportFeedback && (
+            <p
+              className={`text-xs font-medium flex items-center gap-1.5 ${
+                urlImportFeedback.type === 'success' ? 'text-emerald-700' : 'text-rose-700'
+              }`}
+            >
+              {urlImportFeedback.type === 'success' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{urlImportFeedback.message}</span>
+            </p>
+          )}
+        </div>
+
         <form onSubmit={handleRunTailor} className="space-y-5">
-          {/* Optional Target Role Context Row (auto-filled from Job Matches or manually editable) */}
+          {/* Optional Target Role Context Row */}
           {(jobTitle || companyName || jobLocation) && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pb-4 border-b border-slate-100">
               <div>
@@ -313,7 +518,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
               </label>
               <div className="flex items-center gap-3 text-xs text-slate-500">
                 <span className="font-mono tabular-nums">{jobDescription.length} chars</span>
-                {(jobTitle || companyName || jobLocation || jobDescription) && (
+                {(jobTitle || companyName || jobLocation || jobDescription || jobUrl) && (
                   <button
                     type="button"
                     onClick={handleClearForm}
@@ -360,20 +565,29 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
             <p className="text-xs sm:text-sm text-slate-500">
               {isGenerating
                 ? `Step ${stageIndex + 1} of ${GENERATION_STAGES.length} · ${GENERATION_STAGES[stageIndex].title}`
-                : 'Generates ATS Resume, Cover Letter, STAR Personal Statement, and Keyword Audit.'}
+                : isSilverLimitReached
+                ? 'You have used both free Silver tailorings this month. Upgrade to Gold for unlimited generation.'
+                : 'Generates ATS CV (4 templates + DOCX/PDF), Cover Letter, STAR Statement, ATS Audit & Interview Prep.'}
             </p>
 
             <button
               type="submit"
               id="btn-generate-tailored-application"
-              disabled={isGenerating || !jobDescription.trim()}
-              className={`w-full sm:w-auto min-h-[48px] relative overflow-hidden inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-xl text-white font-display font-bold text-sm sm:text-base transition-all duration-150 whitespace-nowrap shrink-0 ${
-                isGenerating
-                  ? 'bg-[#0B1120] cursor-wait'
-                  : 'bg-blue-600 hover:bg-blue-700 active:scale-[0.99] shadow-sm shadow-blue-600/20 cursor-pointer'
+              disabled={isGenerating || (!jobDescription.trim() && !isSilverLimitReached)}
+              className={`w-full sm:w-auto min-h-[48px] relative overflow-hidden inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-xl font-display font-bold text-sm sm:text-base transition-all duration-150 whitespace-nowrap shrink-0 ${
+                isSilverLimitReached
+                  ? 'bg-amber-400 hover:bg-amber-500 text-slate-950 cursor-pointer'
+                  : isGenerating
+                  ? 'bg-[#0B1120] text-white cursor-wait'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99] shadow-sm shadow-blue-600/20 cursor-pointer'
               } disabled:opacity-50 disabled:cursor-not-allowed`}
             >
-              {isGenerating ? (
+              {isSilverLimitReached ? (
+                <>
+                  <Crown className="w-4 h-4 shrink-0" />
+                  <span>Upgrade for Unlimited</span>
+                </>
+              ) : isGenerating ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-blue-300 shrink-0" />
                   <span>{GENERATION_STAGES[stageIndex].shortLabel}...</span>
@@ -455,13 +669,13 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
       {activeGeneratedApp && (
         <section className="space-y-4 sm:space-y-5">
           {/* Output Segmented Navigation + Save Action */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
             {/* Horizontally Scrollable Single-Line Segmented Tabs */}
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar">
               {[
                 {
                   id: 'resume',
-                  label: `ATS Resume (${
+                  label: `ATS CV (${
                     activeGeneratedApp.tailoredResume?.totalYearsOfExperience ||
                     calculateTotalYearsOfExperience(activeGeneratedApp.tailoredResume?.experience).text
                   })`,
@@ -469,7 +683,8 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
                 },
                 { id: 'cover', label: 'Cover Letter', icon: Mail },
                 { id: 'statement', label: 'STAR Statement', icon: Award },
-                { id: 'ats', label: `ATS Report (${activeGeneratedApp.atsAnalysis.score}%)`, icon: Target }
+                { id: 'ats', label: `ATS (${activeGeneratedApp.atsAnalysis.score}%)`, icon: Target },
+                { id: 'interview', label: 'Interview Prep', icon: MessageSquare }
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = outputTab === tab.id;
@@ -478,7 +693,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setOutputTab(tab.id as any)}
-                    className={`min-h-[40px] flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[40px] flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
                         ? 'bg-white text-slate-950 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -517,6 +732,13 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
               resumeData={activeGeneratedApp.tailoredResume}
               jobTitle={activeGeneratedApp.jobTitle}
               companyName={activeGeneratedApp.companyName}
+              selectedTemplate={activeGeneratedApp.selectedTemplate || 'executive'}
+              onChangeTemplate={(tpl: CvTemplateId) => {
+                onUpdateActiveApp({ ...activeGeneratedApp, selectedTemplate: tpl });
+              }}
+              onUpdateResume={(updatedResume) => {
+                onUpdateActiveApp({ ...activeGeneratedApp, tailoredResume: updatedResume });
+              }}
             />
           )}
 
@@ -528,7 +750,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
               candidateName={activeGeneratedApp.tailoredResume?.contact?.fullName || 'Candidate'}
               contact={activeGeneratedApp.tailoredResume?.contact}
               onUpdateText={(newText) => {
-                activeGeneratedApp.coverLetter = newText;
+                onUpdateActiveApp({ ...activeGeneratedApp, coverLetter: newText });
               }}
             />
           )}
@@ -541,7 +763,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
               candidateName={activeGeneratedApp.tailoredResume?.contact?.fullName || 'Candidate'}
               contact={activeGeneratedApp.tailoredResume?.contact}
               onUpdateText={(newText) => {
-                activeGeneratedApp.personalStatement = newText;
+                onUpdateActiveApp({ ...activeGeneratedApp, personalStatement: newText });
               }}
             />
           )}
@@ -551,12 +773,18 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
               atsAnalysis={activeGeneratedApp.atsAnalysis}
               jobTitle={activeGeneratedApp.jobTitle}
               companyName={activeGeneratedApp.companyName}
-              onAddKeywordToResume={(kw) => {
-                const currentTech = activeGeneratedApp.tailoredResume?.skills?.technical || [];
-                if (!currentTech.includes(kw)) {
-                  activeGeneratedApp.tailoredResume.skills.technical = [...currentTech, kw];
-                }
-              }}
+              onAddKeywordToResume={onAddKeywordWithRescore}
+              isRescoring={isRescoringAts}
+            />
+          )}
+
+          {outputTab === 'interview' && activeGeneratedApp.interviewPrep && (
+            <InterviewPrepView
+              interviewPrep={activeGeneratedApp.interviewPrep}
+              jobTitle={activeGeneratedApp.jobTitle}
+              companyName={activeGeneratedApp.companyName}
+              candidateName={activeGeneratedApp.tailoredResume?.contact?.fullName || 'Candidate'}
+              onToggleCompleted={handleToggleInterviewItem}
             />
           )}
         </section>

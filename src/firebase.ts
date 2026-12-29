@@ -16,7 +16,17 @@ import {
   updateDoc,
   serverTimestamp
 } from 'firebase/firestore';
-import { MembershipTier } from './types';
+import {
+  MembershipTier,
+  ResumeData,
+  TailoredApplication,
+  OutreachRecord,
+  SavedJobAlert,
+  MonthlyQuotaUsage
+} from './types';
+
+// Keep existing config & helpers intact...
+
 
 // User-provided Firebase configuration
 const firebaseConfig = {
@@ -278,3 +288,115 @@ export async function signInWithGoogleAccount(): Promise<AuthenticatedUserRecord
 export async function signOutFromFirebase(): Promise<void> {
   await signOut(auth);
 }
+
+export interface UserCloudWorkspace {
+  masterProfile?: ResumeData;
+  applications?: TailoredApplication[];
+  outreachRecords?: OutreachRecord[];
+  savedJobAlerts?: SavedJobAlert[];
+  monthlyQuota?: MonthlyQuotaUsage;
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (val !== undefined) {
+        cleaned[key] = stripUndefinedDeep(val);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
+/**
+ * Loads the signed-in user's synced workspace (Master Profile, Applications, Outreach CRM,
+ * Saved Job Alerts, and Monthly Quota) from their Firestore `users/{uid}` document.
+ */
+export async function loadUserWorkspaceFromFirestore(
+  uid: string
+): Promise<UserCloudWorkspace | null> {
+  const userPath = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const workspace = (data.workspace || {}) as UserCloudWorkspace;
+    return {
+      masterProfile: workspace.masterProfile,
+      applications: Array.isArray(workspace.applications) ? workspace.applications : undefined,
+      outreachRecords: Array.isArray(workspace.outreachRecords)
+        ? workspace.outreachRecords
+        : undefined,
+      savedJobAlerts: Array.isArray(workspace.savedJobAlerts)
+        ? workspace.savedJobAlerts
+        : undefined,
+      monthlyQuota: workspace.monthlyQuota
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, userPath);
+  }
+}
+
+/**
+ * Persists a partial workspace update into `users/{uid}.workspace` in Firestore.
+ * Caps stored applications at 25 most recent to stay safely within Firestore's 1MB document limit.
+ */
+export async function saveUserWorkspaceToFirestore(
+  uid: string,
+  partial: Partial<UserCloudWorkspace>
+): Promise<void> {
+  const userPath = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+
+  const sanitized: Record<string, unknown> = {};
+  if (partial.masterProfile !== undefined) {
+    sanitized['workspace.masterProfile'] = stripUndefinedDeep(partial.masterProfile);
+  }
+  if (partial.applications !== undefined) {
+    // Keep up to 25 most recent applications and cap rawJobDescription length for compact cloud storage
+    const compactApps = partial.applications.slice(0, 25).map((app) => ({
+      ...app,
+      rawJobDescription: (app.rawJobDescription || '').slice(0, 6000)
+    }));
+    sanitized['workspace.applications'] = stripUndefinedDeep(compactApps);
+  }
+  if (partial.outreachRecords !== undefined) {
+    sanitized['workspace.outreachRecords'] = stripUndefinedDeep(partial.outreachRecords.slice(0, 100));
+  }
+  if (partial.savedJobAlerts !== undefined) {
+    sanitized['workspace.savedJobAlerts'] = stripUndefinedDeep(partial.savedJobAlerts.slice(0, 30));
+  }
+  if (partial.monthlyQuota !== undefined) {
+    sanitized['workspace.monthlyQuota'] = stripUndefinedDeep(partial.monthlyQuota);
+  }
+
+  if (Object.keys(sanitized).length === 0) return;
+
+  try {
+    await updateDoc(userRef, {
+      ...sanitized,
+      workspaceUpdatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    // Fallback to setDoc merge if document wasn't created yet
+    try {
+      await setDoc(
+        userRef,
+        {
+          workspace: stripUndefinedDeep(partial),
+          workspaceUpdatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+    } catch (innerError) {
+      handleFirestoreError(innerError, OperationType.WRITE, userPath);
+    }
+  }
+}
+
