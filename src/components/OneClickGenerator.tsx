@@ -1,19 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
   Zap,
-  Sparkles,
   FileText,
   Target,
   Mail,
   ArrowRight,
   Save,
-  Calendar,
   CheckCircle2,
   AlertCircle,
   Award,
   Loader2,
   Search,
-  Check
+  Check,
+  RotateCcw
 } from 'lucide-react';
 import { ResumeData, TailoredApplication } from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
@@ -34,28 +33,28 @@ const GENERATION_STAGES = [
     step: 2,
     title: 'Matching Candidate Experience & Strengths',
     shortLabel: 'Profile Alignment',
-    desc: 'Cross-referencing background with target competencies...',
+    desc: 'Cross-referencing your verified timeline with target competencies...',
     icon: Target
   },
   {
     step: 3,
     title: 'Tailoring ATS-Compliant Resume Experience',
     shortLabel: 'Resume Crafting',
-    desc: 'Formulating quantifiable XYZ achievements and impact metrics...',
+    desc: 'Formulating quantifiable achievements and impact metrics...',
     icon: FileText
   },
   {
     step: 4,
     title: 'Drafting Cover Letter & STAR Statement',
-    shortLabel: 'Cover Letter & Pitch',
-    desc: 'Writing personalized enthusiasm hook and STAR narrative...',
+    shortLabel: 'Cover Letter & STAR',
+    desc: 'Writing personalized cover letter and STAR narrative evidence...',
     icon: Mail
   },
   {
     step: 5,
     title: 'Auditing ATS Match Score & Finalizing',
-    shortLabel: 'ATS Audit & Finalize',
-    desc: 'Calculating keyword match score and formatting package...',
+    shortLabel: 'ATS Audit',
+    desc: 'Calculating keyword match score and formatting export package...',
     icon: Award
   }
 ];
@@ -90,9 +89,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
   activeGeneratedApp,
   onSaveToTracker,
   onGoToProfile,
-  initialJob,
-  membershipTier = 'silver',
-  onOpenMembershipModal
+  initialJob
 }) => {
   const [jobTitle, setJobTitle] = useState(initialJob?.jobTitle || '');
   const [companyName, setCompanyName] = useState(initialJob?.companyName || '');
@@ -112,7 +109,6 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     }
   }, [initialJob]);
 
-  // Cycle through generation stages when AI is tailoring
   useEffect(() => {
     if (!isGenerating) {
       setStageIndex(0);
@@ -122,14 +118,14 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     setStageIndex(0);
 
     const timeouts = [
-      setTimeout(() => setStageIndex(1), 2200), // Step 2: Matching
-      setTimeout(() => setStageIndex(2), 5200), // Step 3: Resume Tailoring
-      setTimeout(() => setStageIndex(3), 8800), // Step 4: Cover Letter & Statement
-      setTimeout(() => setStageIndex(4), 12500) // Step 5: ATS Scoring & Finalizing
+      setTimeout(() => setStageIndex(1), 2200),
+      setTimeout(() => setStageIndex(2), 5200),
+      setTimeout(() => setStageIndex(3), 8800),
+      setTimeout(() => setStageIndex(4), 12500)
     ];
 
     return () => {
-      timeouts.forEach(t => clearTimeout(t));
+      timeouts.forEach((t) => clearTimeout(t));
     };
   }, [isGenerating]);
 
@@ -175,236 +171,244 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
     !masterProfile?.summary?.trim() ||
     (!masterProfile?.experience || masterProfile.experience.length === 0);
 
+  const expSummary = calculateTotalYearsOfExperience(masterProfile?.experience);
+  const roleCount = masterProfile?.experience?.length || 0;
+  const techCount = masterProfile?.skills?.technical?.length || 0;
+
   return (
-    <div className="space-y-6">
-      {/* Hero Banner & Inputs Form */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-          <div className="space-y-1">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-              <Zap className="w-3.5 h-3.5 text-indigo-600 fill-indigo-600" /> 1-Click Resume, Cover Letter & STAR Personal Statement Engine
-            </div>
-            <h2 className="text-2xl font-black text-slate-900">Paste Job Posting to Tailor Complete Application</h2>
-            <p className="text-sm text-slate-600">
-              ZAP Apply analyzes job requirements, extracts essential criteria, and crafts a bespoke ATS-compliant resume, persuasive cover letter, and STAR-formatted personal statement.
+    <div className="space-y-6 sm:space-y-8">
+      {/* Focal Editorial Hero Header */}
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0B1120] text-white border border-slate-800/80">
+        <img
+          src="/src/assets/images/hero_editorial_backdrop_1798540091789.jpg"
+          alt="Architectural career studio backdrop"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-55 pointer-events-none select-none"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0B1120] via-[#0B1120]/85 to-[#0B1120]/45 pointer-events-none" />
+
+        <div className="relative z-10 p-5 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl space-y-3">
+            <p className="text-xs sm:text-sm font-medium text-blue-300 tracking-wide">
+              1-Click Application Studio · Resume, Cover Letter &amp; STAR Statement
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-[1.15]">
+              Tailor your complete application to any role in seconds
+            </h1>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+              Paste a job description below. ZapApply aligns your verified career timeline with essential criteria to build an ATS-ready CV, cover letter, and STAR personal statement.
             </p>
           </div>
 
-          {(jobTitle || companyName || jobLocation || jobDescription) && (
-            <button
-              type="button"
-              onClick={handleClearForm}
-              className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold transition-colors shrink-0"
-            >
-              <span>Clear Form</span>
-            </button>
-          )}
+          {/* Profile Readiness Anchor */}
+          <div className="w-full lg:w-auto lg:min-w-[290px] rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 p-4 space-y-3">
+            {isProfileEmpty ? (
+              <>
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-white">Master profile is empty</p>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      Upload your CV first so your tailored application reflects your exact experience.
+                    </p>
+                  </div>
+                </div>
+                {onGoToProfile && (
+                  <button
+                    type="button"
+                    id="btn-banner-setup-profile"
+                    onClick={onGoToProfile}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Set up master profile</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isProfileIncomplete ? 'Profile partially ready' : 'Master profile ready'}</span>
+                    </p>
+                    <p className="text-sm font-bold text-white truncate mt-1">
+                      {masterProfile?.contact?.fullName || 'Candidate Profile'}
+                    </p>
+                    <p className="text-xs text-slate-300 mt-0.5 font-mono tabular-nums">
+                      {expSummary.text} · {roleCount} {roleCount === 1 ? 'role' : 'roles'} · {techCount} skills
+                    </p>
+                  </div>
+                </div>
+                {onGoToProfile && (
+                  <button
+                    type="button"
+                    onClick={onGoToProfile}
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>{isProfileIncomplete ? 'Complete profile details' : 'Edit master profile'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
+      </section>
 
-        {/* Profile Alert Banner */}
-        {isProfileEmpty ? (
-          <div className="bg-indigo-50 border-2 border-indigo-200 text-indigo-950 rounded-2xl p-5 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
-            <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h4 className="font-extrabold text-sm text-indigo-950">Action Required: Please set up your Master Profile</h4>
-                <p className="text-indigo-800 leading-relaxed">
-                  Your Master Profile is currently empty. To tailor resumes, cover letters, and statements that accurately match your career, please update your candidate details or upload your CV.
-                </p>
-              </div>
-            </div>
-            {onGoToProfile && (
-              <button
-                type="button"
-                id="btn-banner-setup-profile"
-                onClick={onGoToProfile}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-md transition-all whitespace-nowrap cursor-pointer flex items-center justify-center space-x-2 shrink-0"
-              >
-                <span>Update Master Profile</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        ) : isProfileIncomplete ? (
-          <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl p-4 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-start space-x-2.5">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+      {/* Main Tailoring Input Workspace */}
+      <section className="bg-white border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-6">
+        <form onSubmit={handleRunTailor} className="space-y-5">
+          {/* Optional Target Role Context Row (auto-filled from Job Matches or manually editable) */}
+          {(jobTitle || companyName || jobLocation) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pb-4 border-b border-slate-100">
               <div>
-                <p className="font-bold text-amber-900">Your Master Profile is missing key sections</p>
-                <p className="text-amber-800">
-                  Adding your work history, skills, and summary in <strong className="text-amber-950">Master Profile</strong> ensures highest-score ATS tailoring.
-                </p>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Target role
+                </label>
+                <input
+                  type="text"
+                  value={jobTitle}
+                  onChange={(e) => setJobTitle(e.target.value)}
+                  placeholder="e.g. Senior Frontend Engineer"
+                  className="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:bg-white focus:border-blue-600 transition-colors"
+                />
               </div>
-            </div>
-            {onGoToProfile && (
-              <button
-                type="button"
-                onClick={onGoToProfile}
-                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
-              >
-                Update Profile →
-              </button>
-            )}
-          </div>
-        ) : null}
-
-        {/* Input Form - Single Big Input */}
-        <form onSubmit={handleRunTailor} className="space-y-4">
-          {/* Profile Status Pill */}
-          {isProfileEmpty ? (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs text-amber-900">
-              <div className="flex items-center space-x-2">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span><strong>Profile Status:</strong> Blank profile. Please update your master profile for accurate tailoring.</span>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Company
+                </label>
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:bg-white focus:border-blue-600 transition-colors"
+                />
               </div>
-              {onGoToProfile && (
-                <button
-                  type="button"
-                  onClick={onGoToProfile}
-                  className="font-bold text-indigo-700 hover:text-indigo-900 underline flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Update Profile</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-emerald-900">
-              <div className="flex items-center space-x-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>
-                  <strong>Master Profile Active:</strong> {masterProfile?.contact?.fullName || 'Candidate'} ({calculateTotalYearsOfExperience(masterProfile?.experience).text} experience • {masterProfile?.experience?.length || 0} {masterProfile?.experience?.length === 1 ? 'role' : 'roles'} • {masterProfile?.skills?.technical?.length || 0} technical skills)
-                </span>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Location
+                </label>
+                <input
+                  type="text"
+                  value={jobLocation}
+                  onChange={(e) => setJobLocation(e.target.value)}
+                  placeholder="e.g. London, UK or Remote"
+                  className="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:bg-white focus:border-blue-600 transition-colors"
+                />
               </div>
-              {onGoToProfile && (
-                <button
-                  type="button"
-                  onClick={onGoToProfile}
-                  className="font-semibold text-emerald-800 hover:text-emerald-950 underline cursor-pointer"
-                >
-                  Edit Profile
-                </button>
-              )}
             </div>
           )}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                Paste Job Posting & Details (Job Title, Company & Description)
+
+          {/* Job Description Textarea */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="job-description-input"
+                className="font-display text-sm sm:text-base font-bold text-slate-900"
+              >
+                Job posting &amp; requirements
               </label>
-              <span className="text-[11px] text-slate-500 font-semibold">{jobDescription.length} chars</span>
+              <div className="flex items-center gap-3 text-xs text-slate-500">
+                <span className="font-mono tabular-nums">{jobDescription.length} chars</span>
+                {(jobTitle || companyName || jobLocation || jobDescription) && (
+                  <button
+                    type="button"
+                    onClick={handleClearForm}
+                    className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-slate-950 transition-colors cursor-pointer min-h-[36px] px-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
             </div>
+
             <textarea
+              id="job-description-input"
               required
-              rows={10}
+              rows={8}
               value={jobDescription}
               onChange={(e) => setJobDescription(e.target.value)}
-              placeholder="Paste everything here — the full job posting including company name, job title, responsibilities, tech stack, and key requirements..."
-              className="w-full bg-slate-50 border-2 border-slate-200 focus:border-indigo-500 rounded-2xl p-4 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 focus:outline-none leading-relaxed font-sans shadow-inner transition-all"
+              placeholder="Paste the complete job advert here — including job title, company name, responsibilities, required skills, and qualifications..."
+              className="w-full bg-slate-50/70 border border-slate-200 hover:border-slate-300 focus:border-blue-600 rounded-2xl p-4 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white leading-relaxed transition-colors resize-y min-h-[180px]"
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 mb-1">
-              Custom Tailoring Note (Optional):
+          {/* Custom Tailoring Instruction */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="custom-tailoring-note"
+              className="block text-xs sm:text-sm font-semibold text-slate-700"
+            >
+              Custom focus note <span className="font-normal text-slate-400">(optional)</span>
             </label>
             <input
+              id="custom-tailoring-note"
               type="text"
-              placeholder="e.g. Emphasize senior lead engineering experience and cloud infrastructure skills"
+              placeholder="e.g. Highlight system architecture leadership and enterprise migration results"
               value={customPrompt}
               onChange={(e) => setCustomPrompt(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none"
+              className="w-full min-h-[46px] bg-slate-50/70 border border-slate-200 hover:border-slate-300 focus:border-blue-600 rounded-xl px-4 py-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white transition-colors"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-            {/* Status indicator on the left side of form bottom */}
-            {isGenerating ? (
-              <div className="flex items-center space-x-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-3.5 py-2.5 rounded-xl">
-                <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
-                <span>
-                  Stage {stageIndex + 1} of {GENERATION_STAGES.length}: {GENERATION_STAGES[stageIndex].title}...
-                </span>
-              </div>
-            ) : (
-              <div className="text-xs text-slate-500 hidden sm:flex items-center space-x-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Generates ATS Resume + Cover Letter + STAR Statement in seconds</span>
-              </div>
-            )}
+          {/* Primary Action Bar */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+            <p className="text-xs sm:text-sm text-slate-500">
+              {isGenerating
+                ? `Step ${stageIndex + 1} of ${GENERATION_STAGES.length} · ${GENERATION_STAGES[stageIndex].title}`
+                : 'Generates ATS Resume, Cover Letter, STAR Personal Statement, and Keyword Audit.'}
+            </p>
 
             <button
               type="submit"
               id="btn-generate-tailored-application"
               disabled={isGenerating || !jobDescription.trim()}
-              className={`w-full sm:w-auto relative overflow-hidden flex items-center justify-center space-x-2.5 px-6 sm:px-8 py-3.5 rounded-xl text-white font-extrabold text-sm shadow-lg transition-all ${
+              className={`w-full sm:w-auto min-h-[48px] relative overflow-hidden inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-xl text-white font-display font-bold text-sm sm:text-base transition-all duration-150 whitespace-nowrap shrink-0 ${
                 isGenerating
-                  ? 'bg-slate-900 shadow-indigo-900/30 ring-2 ring-indigo-500/60 cursor-wait'
-                  : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25 transform hover:-translate-y-0.5 cursor-pointer'
-              } disabled:opacity-75`}
+                  ? 'bg-[#0B1120] cursor-wait'
+                  : 'bg-blue-600 hover:bg-blue-700 active:scale-[0.99] shadow-sm shadow-blue-600/20 cursor-pointer'
+              } disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               {isGenerating ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-indigo-400 shrink-0" />
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-2 text-left sm:text-center">
-                    <span className="text-indigo-300 text-[11px] uppercase tracking-wider font-black">
-                      Step {stageIndex + 1}/{GENERATION_STAGES.length}
-                    </span>
-                    <span className="text-white font-bold text-xs sm:text-sm">
-                      {GENERATION_STAGES[stageIndex].shortLabel}...
-                    </span>
-                  </div>
-                  {/* Real-time progress line inside the button */}
-                  <div
-                    className="absolute bottom-0 left-0 h-1 bg-gradient-to-r from-indigo-500 via-indigo-400 to-emerald-400 transition-all duration-700 ease-out"
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-300 shrink-0" />
+                  <span>{GENERATION_STAGES[stageIndex].shortLabel}...</span>
+                  <span
+                    className="absolute bottom-0 left-0 h-1 bg-blue-400 transition-all duration-500"
                     style={{ width: `${((stageIndex + 1) / GENERATION_STAGES.length) * 100}%` }}
                   />
                 </>
               ) : (
                 <>
-                  <Zap className="w-5 h-5 fill-white text-white" />
+                  <Zap className="w-4 h-4 fill-current shrink-0" />
                   <span>Start Generation</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* Staged Generation Live Progress Checklist Card */}
+          {/* 5-Stage Generation Progress Panel */}
           {isGenerating && (
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white border border-indigo-500/30 shadow-xl space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-indigo-600/40 border border-indigo-400/40 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-4 h-4 text-indigo-300 animate-pulse" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
-                      Tailoring Complete Application Package
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
-                        {Math.round(((stageIndex + 1) / GENERATION_STAGES.length) * 100)}% Complete
-                      </span>
-                    </h4>
-                    <p className="text-[11px] sm:text-xs text-indigo-200/80">
-                      {GENERATION_STAGES[stageIndex].desc}
-                    </p>
-                  </div>
+            <div className="p-4 sm:p-6 rounded-2xl bg-[#0B1120] text-white border border-slate-800 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-display text-sm sm:text-base font-bold text-white">
+                    Tailoring your complete application package
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                    {GENERATION_STAGES[stageIndex].desc}
+                  </p>
                 </div>
-
-                <div className="text-right hidden md:block">
-                  <span className="text-base font-black text-indigo-300">
-                    Stage {stageIndex + 1} of {GENERATION_STAGES.length}
-                  </span>
-                  <span className="block text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                    {GENERATION_STAGES[stageIndex].shortLabel}
-                  </span>
-                </div>
+                <span className="font-mono tabular-nums text-sm font-semibold text-blue-300 shrink-0">
+                  {Math.round(((stageIndex + 1) / GENERATION_STAGES.length) * 100)}%
+                </span>
               </div>
 
-              {/* Step by step stages */}
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
                 {GENERATION_STAGES.map((st, idx) => {
                   const isDone = idx < stageIndex;
                   const isCurrent = idx === stageIndex;
@@ -412,41 +416,31 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
                   return (
                     <div
                       key={st.step}
-                      className={`p-2.5 rounded-xl border transition-all text-xs flex sm:flex-col items-center sm:items-start space-x-2.5 sm:space-x-0 sm:space-y-1.5 ${
+                      className={`p-3 rounded-xl border transition-colors flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 ${
                         isDone
-                          ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                          ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
                           : isCurrent
-                          ? 'bg-indigo-900/80 border-indigo-400 text-white ring-2 ring-indigo-400/50 shadow-md shadow-indigo-950'
-                          : 'bg-slate-800/40 border-slate-700/50 text-slate-400'
+                          ? 'bg-blue-950/70 border-blue-400/60 text-white'
+                          : 'bg-slate-900/60 border-slate-800 text-slate-400'
                       }`}
                     >
-                      <div className="flex items-center justify-between w-full">
-                        <div
-                          className={`p-1.5 rounded-lg ${
-                            isDone
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : isCurrent
-                              ? 'bg-indigo-500 text-white'
-                              : 'bg-slate-700/50 text-slate-400'
-                          }`}
-                        >
-                          {isDone ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : isCurrent ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                          ) : (
-                            <Icon className="w-3.5 h-3.5" />
-                          )}
-                        </div>
-                        <span className="text-[10px] font-bold opacity-60 hidden sm:inline">0{st.step}</span>
+                      <div className="flex items-center justify-between sm:w-full">
+                        {isDone ? (
+                          <Check className="w-4 h-4 text-emerald-400" />
+                        ) : isCurrent ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                        ) : (
+                          <Icon className="w-4 h-4" />
+                        )}
+                        <span className="hidden sm:inline font-mono tabular-nums text-xs opacity-60">
+                          0{st.step}
+                        </span>
                       </div>
-                      <div>
-                        <div className="font-bold text-xs leading-snug">
-                          {st.shortLabel}
-                        </div>
-                        <div className="text-[10px] text-slate-300/80 sm:hidden">
-                          {isDone ? 'Completed' : isCurrent ? 'Working...' : 'Pending'}
-                        </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold leading-snug">{st.shortLabel}</p>
+                        <p className="text-[11px] opacity-70 sm:hidden">
+                          {isDone ? 'Completed' : isCurrent ? 'In progress' : 'Waiting'}
+                        </p>
                       </div>
                     </div>
                   );
@@ -455,84 +449,69 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
             </div>
           )}
         </form>
-      </div>
+      </section>
 
-      {/* Generated Application Output View */}
+      {/* Generated Application Output Workspace */}
       {activeGeneratedApp && (
-        <div className="space-y-4">
-          {/* Output Toolbar */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
-            {/* View Tabs */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setOutputTab('resume')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
-                  outputTab === 'resume'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <FileText className="w-4 h-4" />
-                <span>Tailored ATS Resume ({activeGeneratedApp.tailoredResume?.totalYearsOfExperience || calculateTotalYearsOfExperience(activeGeneratedApp.tailoredResume?.experience).text})</span>
-              </button>
-
-              <button
-                onClick={() => setOutputTab('cover')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
-                  outputTab === 'cover'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Mail className="w-4 h-4" />
-                <span>Cover Letter</span>
-              </button>
-
-              <button
-                onClick={() => setOutputTab('statement')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
-                  outputTab === 'statement'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Award className="w-4 h-4 text-amber-400" />
-                <span>Personal Statement (STAR)</span>
-              </button>
-
-              <button
-                onClick={() => setOutputTab('ats')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
-                  outputTab === 'ats'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Target className="w-4 h-4" />
-                <span>ATS Report ({activeGeneratedApp.atsAnalysis.score}%)</span>
-              </button>
+        <section className="space-y-4 sm:space-y-5">
+          {/* Output Segmented Navigation + Save Action */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            {/* Horizontally Scrollable Single-Line Segmented Tabs */}
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar">
+              {[
+                {
+                  id: 'resume',
+                  label: `ATS Resume (${
+                    activeGeneratedApp.tailoredResume?.totalYearsOfExperience ||
+                    calculateTotalYearsOfExperience(activeGeneratedApp.tailoredResume?.experience).text
+                  })`,
+                  icon: FileText
+                },
+                { id: 'cover', label: 'Cover Letter', icon: Mail },
+                { id: 'statement', label: 'STAR Statement', icon: Award },
+                { id: 'ats', label: `ATS Report (${activeGeneratedApp.atsAnalysis.score}%)`, icon: Target }
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const isActive = outputTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setOutputTab(tab.id as any)}
+                    className={`min-h-[40px] flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-white text-slate-950 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Quick Actions: Save to Tracker */}
-            <div className="flex items-center space-x-3">
+            {/* Save to Tracker Action */}
+            <div className="flex items-center justify-end gap-3 shrink-0">
               {saveSuccessMsg && (
-                <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-4 h-4" /> Saved to Tracker!
+                <span className="text-xs sm:text-sm font-semibold text-emerald-700 inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Saved to tracker</span>
                 </span>
               )}
 
               <button
                 id="btn-save-application-tracker"
+                type="button"
                 onClick={handleSaveApp}
-                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Save className="w-4 h-4 text-indigo-600" />
+                <Save className="w-4 h-4 shrink-0" />
                 <span>Save Application</span>
               </button>
             </div>
           </div>
 
-          {/* Active View Display */}
           {outputTab === 'resume' && (
             <ResumePdfViewer
               resumeData={activeGeneratedApp.tailoredResume}
@@ -580,7 +559,7 @@ export const OneClickGenerator: React.FC<OneClickGeneratorProps> = ({
               }}
             />
           )}
-        </div>
+        </section>
       )}
     </div>
   );

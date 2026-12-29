@@ -5,17 +5,13 @@ import {
   ExternalLink,
   MapPin,
   Clock,
-  Sparkles,
   Zap,
-  CheckCircle2,
   TrendingUp,
   Filter,
   RefreshCw,
   Building2,
   ArrowRight,
-  Shield,
   Crown,
-  Lock,
   Globe,
   Mail,
   Phone,
@@ -26,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ResumeData, JobMatchItem, RecruitmentAgency, MembershipTier } from '../types';
 import { calculateTotalYearsOfExperience } from '../utils/experienceCalculator';
+import heroBackdrop from '../assets/images/hero_editorial_backdrop_1798540091789.jpg';
 
 interface JobMatchesViewProps {
   masterProfile: ResumeData;
@@ -45,15 +42,15 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
   onOpenMembershipModal,
   onTailorForJob
 }) => {
-  // Derive candidate profile attributes
   const expAudit = calculateTotalYearsOfExperience(masterProfile.experience);
   const detectedTitle =
     masterProfile.experience?.[0]?.role ||
-    masterProfile.summary?.match(/^(?:Accomplished|Experienced|Results-driven|Senior|Lead)?\s*([A-Za-z\s]+?)(?:\s+with|\s+specializing|\s+focused|\s+building|$)/i)?.[1]?.trim() ||
+    masterProfile.summary?.match(
+      /^(?:Accomplished|Experienced|Results-driven|Senior|Lead)?\s*([A-Za-z\s]+?)(?:\s+with|\s+specializing|\s+focused|\s+building|$)/i
+    )?.[1]?.trim() ||
     'Software Engineer';
   const detectedLocation = masterProfile.contact.location || 'London, UK';
 
-  // Search & Filter state
   const [searchTitle, setSearchTitle] = useState(detectedTitle);
   const [searchLocation, setSearchLocation] = useState(detectedLocation);
   const [activeTab, setActiveTab] = useState<'direct_company' | 'recruitment_agencies'>('direct_company');
@@ -64,7 +61,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
 
-  // Global search portals
   const encodedTitle = encodeURIComponent(searchTitle || detectedTitle);
   const encodedLoc = encodeURIComponent(searchLocation || detectedLocation);
   const isUK = /london|uk|united kingdom|manchester|birmingham|edinburgh|bristol|leeds/i.test(searchLocation);
@@ -82,7 +78,6 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
       : undefined
   };
 
-  // Perform search
   const fetchMatchingJobs = async () => {
     setIsLoading(true);
     setErrorMsg(null);
@@ -114,12 +109,10 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
     }
   };
 
-  // Auto-search on mount or when profile role changes
   useEffect(() => {
     fetchMatchingJobs();
   }, [detectedTitle, expAudit.text]);
 
-  // Filter jobs by work mode
   const filteredJobs = jobs.filter((job) => {
     if (workModeFilter === 'All') return true;
     return job.workMode === workModeFilter;
@@ -133,191 +126,216 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Matching Credentials */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 max-w-3xl space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+      {/* Editorial Obsidian Hero Banner */}
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0B1120] text-white border border-slate-800/80 shadow-xl">
+        <img
+          src={heroBackdrop}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover opacity-35 mix-blend-luminosity pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#0B1120] via-[#0B1120]/90 to-[#0B1120]/55 pointer-events-none"
+        />
+
+        <div className="relative z-10 p-5 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
               <span>Direct Careers & Headhunter Search</span>
-            </span>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums text-emerald-300">{expAudit.text} Verified</span>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-slate-300">{detectedLocation}</span>
+            </div>
 
-            <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-slate-200 border border-white/15">
-              <span>{expAudit.text} Verified Experience</span>
-            </span>
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white leading-[1.12]">
+              Direct Company Careers &amp; Specialist Recruiters
+            </h1>
 
-            {membershipTier === 'silver' ? (
-              <button
-                onClick={onOpenMembershipModal}
-                className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30 hover:bg-amber-400/30 transition-colors cursor-pointer"
-              >
-                <span>Silver (Free)</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            ) : (
-              <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-black bg-amber-400 text-slate-950">
-                <Crown className="w-3 h-3" />
-                <span>{membershipTier.toUpperCase()} Member</span>
-              </span>
-            )}
+            <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+              Discover live openings on official company career sites and connect directly with headhunters placing{' '}
+              <span className="font-semibold text-white">{detectedTitle}</span> talent in{' '}
+              <span className="font-semibold text-white">{detectedLocation}</span>.
+            </p>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Direct Company Careers & Specialist Recruiters
-          </h1>
-
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Find direct openings on official company career portals and connect directly with top recruitment agencies and headhunters specializing in <strong className="text-white">{detectedTitle}</strong> positions in <strong className="text-white">{detectedLocation}</strong>.
-          </p>
+          <div className="flex items-center gap-3 shrink-0">
+            {membershipTier === 'silver' ? (
+              <button
+                type="button"
+                onClick={onOpenMembershipModal}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-amber-300 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Silver Mode · Upgrade</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs sm:text-sm font-semibold whitespace-nowrap">
+                <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="uppercase tracking-wider">{membershipTier} Member</span>
+              </div>
+            )}
+          </div>
         </div>
+      </section>
 
-        {/* Decorative background circle */}
-        <div className="absolute -right-12 -bottom-12 w-64 h-64 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
-      </div>
-
-      {/* Search & Customization Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+      {/* Search & Controls Surface */}
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             fetchMatchingJobs();
           }}
-          className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+          className="grid grid-cols-1 md:grid-cols-12 gap-3"
         >
-          <div className="sm:col-span-5 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <div className="md:col-span-5 relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              aria-label="Role title"
               placeholder="Role Title (e.g. Senior Frontend Developer)"
               value={searchTitle}
               onChange={(e) => setSearchTitle(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+              className="w-full min-h-[46px] bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:outline-none transition-colors"
             />
           </div>
 
-          <div className="sm:col-span-4 relative">
-            <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <div className="md:col-span-4 relative">
+            <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              aria-label="Location"
               placeholder="Location (e.g. London, UK or Remote)"
               value={searchLocation}
               onChange={(e) => setSearchLocation(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+              className="w-full min-h-[46px] bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:outline-none transition-colors"
             />
           </div>
 
-          <div className="sm:col-span-3 flex gap-2">
+          <div className="md:col-span-3">
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex items-center justify-center space-x-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
               {isLoading ? (
                 <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
                   <span>Searching Web...</span>
                 </>
               ) : (
                 <>
-                  <Search className="w-3.5 h-3.5" />
-                  <span>Search Roles & Agencies</span>
+                  <Search className="w-4 h-4 shrink-0" />
+                  <span>Search Roles</span>
                 </>
               )}
             </button>
           </div>
         </form>
 
-        {/* View Mode Tabs: Direct Company Careers vs Recruitment Agencies */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <div className="flex items-center space-x-2 bg-slate-100 p-1 rounded-xl self-start">
+        {/* Primary Mode Tabs + Direct Web Portals */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-4 border-t border-slate-100">
+          <div
+            role="tablist"
+            className="grid grid-cols-2 sm:inline-flex items-center bg-slate-100 p-1 rounded-xl gap-1 w-full lg:w-auto"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'direct_company'}
               onClick={() => setActiveTab('direct_company')}
-              className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+              className={`min-h-[40px] flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 activeTab === 'direct_company'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Building2 className="w-4 h-4 text-indigo-600" />
-              <span>Direct Company Roles ({filteredJobs.length})</span>
+              <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+              <span className="truncate">Direct Roles</span>
+              <span className="font-mono tabular-nums text-[11px] text-slate-500">({filteredJobs.length})</span>
             </button>
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'recruitment_agencies'}
               onClick={() => setActiveTab('recruitment_agencies')}
-              className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+              className={`min-h-[40px] flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 activeTab === 'recruitment_agencies'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <UserCheck className="w-4 h-4 text-emerald-600" />
-              <span>Specialist Recruitment Agencies ({agencies.length})</span>
+              <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span className="truncate">Agencies</span>
+              <span className="font-mono tabular-nums text-[11px] text-slate-500">({agencies.length})</span>
             </button>
           </div>
 
-          {/* Quick Direct Web Search Shortcuts */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-slate-500 font-bold mr-1 text-[11px]">Direct Portals:</span>
+          {/* Direct Web Shortcuts (horizontally scrollable on small mobile) */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs">
+            <span className="text-slate-400 font-semibold uppercase tracking-wider text-[11px] shrink-0">
+              Web Portals:
+            </span>
             <a
               href={globalPortals.directCompanySearch}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 font-bold text-[11px]"
-              title="Search direct company career sites on the web"
+              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 font-medium whitespace-nowrap transition-colors shrink-0"
             >
-              <Globe className="w-3 h-3 text-emerald-600" />
+              <Globe className="w-3.5 h-3.5 text-emerald-600" />
               <span>Company Careers</span>
-              <ExternalLink className="w-2.5 h-2.5" />
+              <ExternalLink className="w-3 h-3 text-slate-400" />
             </a>
-
             <a
               href={globalPortals.recruitmentAgenciesSearch}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 hover:bg-purple-100 border border-purple-200 font-bold text-[11px]"
-              title="Search specialist headhunters & recruiters"
+              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 font-medium whitespace-nowrap transition-colors shrink-0"
             >
-              <UserCheck className="w-3 h-3 text-purple-600" />
+              <UserCheck className="w-3.5 h-3.5 text-blue-600" />
               <span>Headhunters</span>
-              <ExternalLink className="w-2.5 h-2.5" />
+              <ExternalLink className="w-3 h-3 text-slate-400" />
             </a>
-
             <a
               href={globalPortals.linkedin}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 font-bold text-[11px]"
+              className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 font-medium whitespace-nowrap transition-colors shrink-0"
             >
               <span>LinkedIn</span>
+              <ExternalLink className="w-3 h-3 text-slate-400" />
             </a>
-
             <a
               href={globalPortals.indeed}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 font-bold text-[11px]"
+              className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 font-medium whitespace-nowrap transition-colors shrink-0"
             >
               <span>Indeed</span>
+              <ExternalLink className="w-3 h-3 text-slate-400" />
             </a>
           </div>
         </div>
 
-        {/* Work Mode Filter (only active on Direct Company view) */}
+        {/* Work Mode Filter Row */}
         {activeTab === 'direct_company' && (
-          <div className="flex items-center space-x-1.5 text-xs pt-1">
-            <span className="text-slate-500 font-bold mr-1 flex items-center gap-1">
-              <Filter className="w-3.5 h-3.5" /> Work Mode:
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
+            <span className="text-slate-500 font-medium text-xs flex items-center gap-1.5 shrink-0 mr-1">
+              <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <span>Work Mode</span>
             </span>
             {(['All', 'Remote', 'Hybrid', 'On-site'] as const).map((mode) => (
               <button
                 key={mode}
+                type="button"
                 onClick={() => setWorkModeFilter(mode)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   workModeFilter === mode
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                 }`}
               >
                 {mode}
@@ -325,150 +343,140 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Error notification if any */}
+      {/* Error Alert */}
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-xs flex items-center justify-between">
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <span>{errorMsg}</span>
           <button
+            type="button"
             onClick={fetchMatchingJobs}
-            className="font-bold underline text-rose-700 hover:text-rose-900 cursor-pointer"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
           >
             Retry Search
           </button>
         </div>
       )}
 
-      {/* Loading State */}
+      {/* Results Area */}
       {isLoading ? (
-        <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center space-y-4 shadow-xs">
-          <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
-          <h3 className="text-base font-bold text-slate-900">
-            Scanning Direct Employer Websites & Recruitment Networks...
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-10 sm:p-14 text-center space-y-3 shadow-xs">
+          <RefreshCw className="w-8 h-8 text-blue-600 animate-spin mx-auto" />
+          <h3 className="font-display text-lg font-bold text-slate-900">
+            Scanning Direct Employer Websites &amp; Recruiter Networks
           </h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Checking official company career boards and verified headhunters for{' '}
-            <span className="font-semibold">{searchTitle}</span> matching{' '}
-            <span className="font-semibold">{expAudit.text} experience</span> in {searchLocation}.
+          <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+            Checking official company career boards and verified agencies for{' '}
+            <span className="font-semibold text-slate-700">{searchTitle}</span> matching{' '}
+            <span className="font-semibold text-slate-700">{expAudit.text}</span> in {searchLocation}.
           </p>
         </div>
       ) : activeTab === 'direct_company' ? (
-        /* DIRECT COMPANY ROLES VIEW */
         filteredJobs.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center space-y-3 shadow-xs">
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-10 sm:p-14 text-center space-y-3 shadow-xs">
             <Briefcase className="w-10 h-10 text-slate-400 mx-auto" />
-            <h3 className="text-base font-bold text-slate-900">No Direct Roles Found Matching Filter</h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Try adjusting your search title, location, or work mode filter to discover more company openings.
+            <h3 className="font-display text-lg font-bold text-slate-900">No Direct Roles Match This Filter</h3>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              Adjust your job title, location, or work mode filter to uncover more direct company openings.
             </p>
             <button
+              type="button"
               onClick={() => {
                 setWorkModeFilter('All');
                 fetchMatchingJobs();
               }}
-              className="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
+              className="mt-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer"
             >
               Reset Filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
             {filteredJobs.map((job, idx) => {
               const directCareersUrl = job.companyCareersUrl || job.applyUrl;
 
               return (
-                <div
+                <article
                   key={job.id || idx}
-                  className="bg-white border border-slate-200 hover:border-indigo-300 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4 group"
+                  className="bg-white border border-slate-200/80 hover:border-slate-300 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4 group"
                 >
-                  <div className="space-y-3">
-                    {/* Top Badges */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <TrendingUp className="w-3 h-3 text-emerald-600" />
+                  <div className="space-y-3.5">
+                    {/* Unboxed inline metadata row (zero pill clutter) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-mono tabular-nums font-bold text-emerald-700">
+                        <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span>{job.matchScore}% Match</span>
                       </span>
 
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center space-x-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                          <Building2 className="w-3 h-3" />
-                          <span>Direct Company</span>
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                          {job.workMode}
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          {job.experienceRequired}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-500">
+                        <span className="text-blue-700 font-semibold">Direct Company</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{job.workMode}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{job.experienceRequired}</span>
                       </div>
                     </div>
 
                     {/* Title & Company */}
                     <div>
-                      <h3 className="text-base font-black text-slate-950 group-hover:text-indigo-600 transition-colors">
+                      <h3 className="font-display text-lg font-bold text-slate-950 group-hover:text-blue-600 transition-colors leading-snug">
                         {job.title}
                       </h3>
-                      <div className="flex items-center space-x-2 text-xs text-slate-600 mt-0.5 font-medium flex-wrap">
-                        <span className="font-bold text-slate-900 flex items-center gap-1">
-                          <Building2 className="w-3.5 h-3.5 text-slate-500" />
-                          {job.company}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-600 mt-1">
+                        <span className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>{job.company}</span>
                         </span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1 text-slate-500">
-                          <MapPin className="w-3 h-3" />
-                          {job.location}
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>{job.location}</span>
                         </span>
                       </div>
                     </div>
 
                     {/* Compensation & Source */}
-                    <div className="flex items-center justify-between text-xs pt-1 pb-1 border-y border-slate-100">
-                      <span className="font-extrabold text-indigo-700">
+                    <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 border-y border-slate-100 text-xs">
+                      <span className="font-mono tabular-nums font-semibold text-slate-900">
                         {job.salaryRange || 'Competitive Market Rate'}
                       </span>
-                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {job.postedDate || 'Active'} on {job.company} Careers
+                      <span className="text-slate-500 inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{job.postedDate || 'Active'} · {job.company} Careers</span>
                       </span>
                     </div>
 
                     {/* Description */}
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                    <p className="text-sm text-slate-600 leading-relaxed line-clamp-3">
                       {job.description}
                     </p>
 
-                    {/* Skills tags */}
+                    {/* Clean inline skills list */}
                     {job.matchedSkills && job.matchedSkills.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {job.matchedSkills.map((sk, sIdx) => (
-                          <span
-                            key={sIdx}
-                            className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10.5px] font-semibold border border-slate-200"
-                          >
-                            {sk}
-                          </span>
-                        ))}
-                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        <span className="font-semibold text-slate-700">Skills: </span>
+                        {job.matchedSkills.join(' · ')}
+                      </p>
                     )}
                   </div>
 
-                  {/* Actions: Direct Company Apply + 1-Click Tailor */}
-                  <div className="pt-3 border-t border-slate-100 space-y-2">
-                    <div className="flex items-center gap-2">
-                      {/* Direct Apply Button */}
+                  {/* Action Footer */}
+                  <div className="pt-4 border-t border-slate-100 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                       <a
                         href={directCareersUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 inline-flex items-center justify-center space-x-1.5 px-3 py-2.5 rounded-xl text-xs font-black bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xs cursor-pointer text-center"
+                        className="sm:col-span-7 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors whitespace-nowrap"
                       >
-                        <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Apply on Company Website</span>
-                        <ExternalLink className="w-3 h-3" />
+                        <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Apply on Company Site</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       </a>
 
-                      {/* 1-Click Tailor Application */}
                       <button
+                        type="button"
                         onClick={() => {
                           onTailorForJob({
                             jobTitle: job.title,
@@ -477,44 +485,43 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                             jobDescription: `${job.title} at ${job.company}\nLocation: ${job.location} (${job.workMode})\nExperience Required: ${job.experienceRequired}\n\nJob Overview:\n${job.description}\n\nRequired Skills: ${job.matchedSkills.join(', ')}`
                           });
                         }}
-                        className="inline-flex items-center space-x-1 px-3.5 py-2.5 rounded-xl text-xs font-black bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all cursor-pointer"
-                        title="Generate tailored ATS resume, cover letter & STAR statement for this specific role"
+                        className="sm:col-span-5 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors whitespace-nowrap cursor-pointer"
+                        title="Generate tailored ATS resume, cover letter & STAR statement for this role"
                       >
-                        <Zap className="w-3.5 h-3.5 text-indigo-600 fill-indigo-600" />
-                        <span className="hidden sm:inline">Tailor with Zap</span>
+                        <Zap className="w-4 h-4 text-blue-600 shrink-0" />
+                        <span>Tailor with Zap</span>
                       </button>
                     </div>
 
-                    {/* Secondary Direct Portal Links */}
                     {job.portalLinks && (
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                        <span className="font-medium text-slate-400">Also on:</span>
-                        <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                        <span className="text-slate-400">Also listed on</span>
+                        <div className="flex items-center gap-2.5">
                           {job.portalLinks.companySite && (
                             <a
                               href={job.portalLinks.companySite}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-emerald-700 hover:underline font-bold"
+                              className="text-emerald-700 hover:underline font-medium"
                             >
                               Careers Portal
                             </a>
                           )}
-                          <span>•</span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
                           <a
                             href={job.portalLinks.linkedin}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-600 hover:underline font-semibold"
+                            className="text-blue-600 hover:underline font-medium"
                           >
                             LinkedIn
                           </a>
-                          <span>•</span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
                           <a
                             href={job.portalLinks.googleJobs}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-slate-700 hover:underline font-semibold"
+                            className="text-slate-700 hover:underline font-medium"
                           >
                             Google Jobs
                           </a>
@@ -522,214 +529,198 @@ export const JobMatchesView: React.FC<JobMatchesViewProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         )
+      ) : agencies.length === 0 ? (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-10 sm:p-14 text-center space-y-3 shadow-xs">
+          <UserCheck className="w-10 h-10 text-slate-400 mx-auto" />
+          <h3 className="font-display text-lg font-bold text-slate-900">No Specialist Agencies Found</h3>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            Search specialized headhunters and executive recruiters for {searchTitle} in {searchLocation}.
+          </p>
+          <a
+            href={globalPortals.recruitmentAgenciesSearch}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
+          >
+            <span>Search Top Recruitment Firms</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+        </div>
       ) : (
-        /* SPECIALIST RECRUITMENT AGENCIES VIEW */
-        agencies.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center space-y-3 shadow-xs">
-            <UserCheck className="w-10 h-10 text-slate-400 mx-auto" />
-            <h3 className="text-base font-bold text-slate-900">No Specialist Agencies Found</h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Click below to search specialized headhunters and executive recruiters for {searchTitle} in {searchLocation}.
-            </p>
+        <div className="space-y-4">
+          {/* Direct Recruiter Outreach Intro Strip */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <UserCheck className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <h4 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                  Direct Recruiter Outreach
+                </h4>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Consultancies actively placing candidates with your verified{' '}
+                  <span className="font-semibold text-slate-900">{expAudit.text}</span> experience. Send an intro email directly with one tap.
+                </p>
+              </div>
+            </div>
+
             <a
               href={globalPortals.recruitmentAgenciesSearch}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-xs sm:text-sm transition-colors shrink-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <span>Search Top Recruitment Firms on Web</span>
+              <span>Find More Agencies</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-indigo-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-extrabold text-slate-900">
-                    Direct Recruiter Outreach
-                  </h4>
-                  <p className="text-slate-600 text-[11.5px]">
-                    These recruitment consultancies place candidates with your exact verified {expAudit.text} experience. Use the direct email templates below to submit your CV.
-                  </p>
-                </div>
-              </div>
 
-              <a
-                href={globalPortals.recruitmentAgenciesSearch}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 font-extrabold hover:bg-slate-50 transition-colors shrink-0 flex items-center space-x-1"
-              >
-                <span>Find More Agencies</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+            {agencies.map((agency, idx) => {
+              const outreachMailto = `mailto:${agency.contactEmail}?subject=${encodeURIComponent(
+                `Candidate Inquiry: ${searchTitle} (${expAudit.text} Experience)`
+              )}&body=${encodeURIComponent(
+                `Dear ${agency.name} Recruitment Team,\n\nI am contacting you directly regarding ${searchTitle} opportunities. I bring ${expAudit.text} of verified professional experience in ${searchLocation}.\n\nCore Competencies:\n- ${masterProfile.skills.technical.slice(0, 5).join('\n- ')}\n\nI have attached my tailored ATS CV for your review and would appreciate a brief discussion regarding active or upcoming roles with your client organizations.\n\nBest regards,\n${masterProfile.contact.fullName || 'Candidate'}\n${masterProfile.contact.phone || ''}\n${masterProfile.contact.email || ''}`
+              )}`;
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {agencies.map((agency, idx) => {
-                const outreachMailto = `mailto:${agency.contactEmail}?subject=${encodeURIComponent(`Candidate Inquiry: ${searchTitle} (${expAudit.text} Experience)`)}&body=${encodeURIComponent(
-                  `Dear ${agency.name} Recruitment Team,\n\nI am contacting you directly regarding ${searchTitle} opportunities. I bring ${expAudit.text} of verified professional experience in ${searchLocation}.\n\nCore Competencies:\n- ${masterProfile.skills.technical.slice(0, 5).join('\n- ')}\n\nI have attached my tailored ATS CV for your review and would appreciate a brief discussion regarding active or upcoming roles with your client organizations.\n\nBest regards,\n${masterProfile.contact.fullName || 'Candidate'}\n${masterProfile.contact.phone || ''}\n${masterProfile.contact.email || ''}`
-                )}`;
-
-                return (
-                  <div
-                    key={agency.id || idx}
-                    className="bg-white border border-slate-200 hover:border-emerald-300 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
-                  >
-                    <div className="space-y-3">
-                      {/* Top Header */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
-                            <UserCheck className="w-3 h-3 text-emerald-600" />
-                            <span>Verified Recruitment Partner</span>
-                          </span>
-                          <h3 className="text-base font-black text-slate-950">
-                            {agency.name}
-                          </h3>
-                        </div>
-
-                        <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1 shrink-0">
-                          <MapPin className="w-3 h-3" />
-                          {agency.location}
-                        </span>
-                      </div>
-
-                      {/* Specialization Badge */}
-                      <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5 text-xs space-y-1">
-                        <span className="font-extrabold text-indigo-700 block text-[11px] uppercase tracking-wider">
-                          Specialization Focus
-                        </span>
-                        <p className="text-slate-800 font-medium">
-                          {agency.specialization}
+              return (
+                <article
+                  key={agency.id || idx}
+                  className="bg-white border border-slate-200/80 hover:border-slate-300 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 mb-1">
+                          Verified Recruitment Partner
                         </p>
+                        <h3 className="font-display text-lg font-bold text-slate-950 leading-snug">
+                          {agency.name}
+                        </h3>
                       </div>
 
-                      {/* Description */}
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {agency.description}
-                      </p>
-
-                      {/* Placed Roles */}
-                      {agency.rolesTypicallyPlaced && agency.rolesTypicallyPlaced.length > 0 && (
-                        <div className="text-xs space-y-1">
-                          <span className="text-[11px] font-bold text-slate-500">
-                            Common Roles Placed:
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {agency.rolesTypicallyPlaced.map((r, rIdx) => (
-                              <span
-                                key={rIdx}
-                                className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-medium"
-                              >
-                                {r}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Outreach Tip */}
-                      {agency.directOutreachTip && (
-                        <div className="bg-amber-50/70 border border-amber-200/60 rounded-xl p-2.5 text-[11.5px] text-amber-900 flex items-start space-x-2">
-                          <Compass className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
-                          <span><strong>Direct Tip:</strong> {agency.directOutreachTip}</span>
-                        </div>
-                      )}
+                      <span className="text-xs font-medium text-slate-500 inline-flex items-center gap-1 shrink-0 pt-1">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{agency.location}</span>
+                      </span>
                     </div>
 
-                    {/* Agency Contact & Action Buttons */}
-                    <div className="pt-3 border-t border-slate-100 space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {/* Direct Email Candidate Intro */}
-                        <a
-                          href={outreachMailto}
-                          className="inline-flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs cursor-pointer"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>Direct Email Intro</span>
-                        </a>
+                    <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-3.5 space-y-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-700 block">
+                        Specialization Focus
+                      </span>
+                      <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed">
+                        {agency.specialization}
+                      </p>
+                    </div>
 
-                        {/* Agency Website / CV Upload */}
-                        <a
-                          href={agency.contactUrl || agency.website}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-black bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-xs cursor-pointer"
-                        >
-                          <Globe className="w-3.5 h-3.5" />
-                          <span>Agency Portal</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                    <p className="text-sm text-slate-600 leading-relaxed">{agency.description}</p>
+
+                    {agency.rolesTypicallyPlaced && agency.rolesTypicallyPlaced.length > 0 && (
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        <span className="font-semibold text-slate-700">Typical Roles Placed: </span>
+                        {agency.rolesTypicallyPlaced.join(' · ')}
+                      </p>
+                    )}
+
+                    {agency.directOutreachTip && (
+                      <div className="bg-amber-50/70 border border-amber-200/70 rounded-xl p-3 text-xs text-amber-950 flex items-start gap-2.5 leading-relaxed">
+                        <Compass className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                        <span>
+                          <strong className="font-semibold">Outreach Tip:</strong> {agency.directOutreachTip}
+                        </span>
                       </div>
+                    )}
+                  </div>
 
-                      {/* Recruiter Contact Details Row */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
-                        {agency.contactEmail && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyEmail(agency.contactEmail!)}
-                            className="inline-flex items-center space-x-1 text-slate-600 hover:text-indigo-600 cursor-pointer"
-                            title="Copy email to clipboard"
-                          >
-                            <Mail className="w-3 h-3" />
-                            <span>{agency.contactEmail}</span>
-                            {copiedEmail === agency.contactEmail ? (
-                              <Check className="w-3 h-3 text-emerald-600 ml-1" />
-                            ) : null}
-                          </button>
-                        )}
+                  <div className="pt-4 border-t border-slate-100 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <a
+                        href={outreachMailto}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap"
+                      >
+                        <Send className="w-4 h-4 shrink-0" />
+                        <span>Direct Email Intro</span>
+                      </a>
 
-                        {agency.contactPhone && (
-                          <a
-                            href={`tel:${agency.contactPhone}`}
-                            className="inline-flex items-center space-x-1 text-slate-600 hover:text-indigo-600"
-                          >
-                            <Phone className="w-3 h-3" />
-                            <span>{agency.contactPhone}</span>
-                          </a>
-                        )}
-                      </div>
+                      <a
+                        href={agency.contactUrl || agency.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors whitespace-nowrap"
+                      >
+                        <Globe className="w-4 h-4 shrink-0" />
+                        <span>Agency Portal</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </a>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                      {agency.contactEmail && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyEmail(agency.contactEmail!)}
+                          className="min-h-[36px] inline-flex items-center gap-1.5 text-slate-600 hover:text-blue-600 transition-colors cursor-pointer"
+                          title="Copy email to clipboard"
+                        >
+                          <Mail className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate max-w-[220px] sm:max-w-none">{agency.contactEmail}</span>
+                          {copiedEmail === agency.contactEmail && (
+                            <span className="inline-flex items-center gap-0.5 text-emerald-600 font-semibold">
+                              <Check className="w-3.5 h-3.5" />
+                              Copied
+                            </span>
+                          )}
+                        </button>
+                      )}
+
+                      {agency.contactPhone && (
+                        <a
+                          href={`tel:${agency.contactPhone}`}
+                          className="min-h-[36px] inline-flex items-center gap-1.5 text-slate-600 hover:text-blue-600 font-mono tabular-nums transition-colors"
+                        >
+                          <Phone className="w-3.5 h-3.5 shrink-0" />
+                          <span>{agency.contactPhone}</span>
+                        </a>
+                      )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                </article>
+              );
+            })}
           </div>
-        )
+        </div>
       )}
 
-      {/* Upgrade Banner for Silver Members */}
+      {/* Upgrade Callout for Silver Members */}
       {membershipTier === 'silver' && (
-        <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-amber-500 text-slate-950 rounded-2xl p-6 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="space-y-1 text-center sm:text-left">
-            <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-black bg-white/30 text-slate-950">
+        <section className="bg-[#0B1120] text-white rounded-2xl p-5 sm:p-7 border border-slate-800 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-400 flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" />
-              <span>Unlock Unlimited Roles & Recruiter Outreach</span>
-            </div>
-            <h4 className="text-lg font-black text-slate-950">
-              Want unlimited direct company openings & automated recruiter emails?
+              <span>Gold &amp; Platinum Membership</span>
+            </p>
+            <h4 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
+              Unlock unlimited tailored CVs, direct company roles &amp; recruiter outreach
             </h4>
-            <p className="text-xs text-slate-900/80 font-medium max-w-xl">
-              Upgrade to Gold (£4.99/mo) or Platinum (£9.99/mo) to unlock unlimited ATS CV tailoring, personalized recruiter messages, and direct STAR interview prep.
+            <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
+              Upgrade to Gold (<span className="font-mono tabular-nums text-white font-semibold">£4.99/mo</span>) or Platinum (<span className="font-mono tabular-nums text-white font-semibold">£9.99/mo</span>) for unlimited ATS tailoring, custom cover letters, and STAR interview prep.
             </p>
           </div>
           <button
+            type="button"
             onClick={onOpenMembershipModal}
-            className="px-5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-white font-black text-xs shadow-md transition-all cursor-pointer shrink-0"
+            className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Upgrade Membership
+            View Plans
           </button>
-        </div>
+        </section>
       )}
     </div>
   );

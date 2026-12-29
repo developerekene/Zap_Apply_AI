@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Check, Download, Mail, Sparkles } from 'lucide-react';
+import { Copy, Check, Download, Pencil } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { ContactInfo } from '../types';
 
@@ -17,7 +17,6 @@ interface CoverLetterViewProps {
 export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
   coverLetterText,
   companyName = '',
-  jobTitle = 'Target Role',
   candidateName = 'Candidate',
   contact,
   onUpdateText,
@@ -27,19 +26,20 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
 
-  // Clean company name (avoiding "Target Company" or generic placeholders)
-  const isInvalidCompany = !companyName || ['target company', 'hiring company', 'n/a', 'unknown'].includes(companyName.trim().toLowerCase());
+  const isInvalidCompany =
+    !companyName ||
+    ['target company', 'hiring company', 'n/a', 'unknown'].includes(companyName.trim().toLowerCase());
   const displayCompanyName = isInvalidCompany ? '' : companyName.trim();
 
-  // Strip any accidental "Target Company" text from letter body
-  const sanitizedBody = (coverLetterText || '').replace(/Target Company/gi, displayCompanyName || 'your company');
+  const sanitizedBody = (coverLetterText || '').replace(
+    /Target Company/gi,
+    displayCompanyName || 'your company'
+  );
 
-  // Build complete letter text including contact header if not already present
   const getFormattedLetterText = () => {
-    let body = sanitizedBody.trim();
+    const body = sanitizedBody.trim();
     if (!contact) return body;
 
-    // Check if phone or address is already present in body
     const hasPhone = contact.phone && body.toLowerCase().includes(contact.phone.toLowerCase());
     const hasAddress = contact.address && body.toLowerCase().includes(contact.address.toLowerCase());
 
@@ -47,7 +47,6 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
       return body;
     }
 
-    // Build applicant contact block
     const headerLines: string[] = [];
     if (contact.fullName) headerLines.push(contact.fullName);
     if (contact.address) headerLines.push(contact.address);
@@ -84,7 +83,6 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
 
     const margin = 20;
     const pageWidth = doc.internal.pageSize.getWidth() - margin * 2;
-
     const lines = doc.splitTextToSize(finalFormattedLetter, pageWidth);
     doc.text(lines, margin, 25);
 
@@ -94,63 +92,61 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
-      {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div className="flex items-center space-x-3">
-          <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200">
-            <Mail className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              Tailored Cover Letter
-              {displayCompanyName ? (
-                <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
-                  Customized for {displayCompanyName}
-                </span>
-              ) : (
-                <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
-                  Tailored for Position
-                </span>
-              )}
-            </h3>
-            <p className="text-xs text-slate-500">Personalized persuasion addressing job specifications</p>
-          </div>
+    <div className="bg-white border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-5">
+      {/* Header & Responsive Action Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+        <div className="space-y-1">
+          <h3 className="font-display text-lg sm:text-xl font-bold text-slate-950">
+            Tailored Cover Letter
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-500">
+            {displayCompanyName ? `Customized for ${displayCompanyName}` : 'Tailored for target role'} · Ready for export
+          </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsEditing(!isEditing)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>{isEditing ? 'Done' : 'Edit'}</span>
+          </button>
+
           <button
             id="btn-copy-cover-letter"
+            type="button"
             onClick={handleCopy}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-            <span>{copied ? 'Copied!' : 'Copy Letter'}</span>
+            {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
 
           <button
             id="btn-download-cover-letter-pdf"
+            type="button"
             onClick={handleDownloadPdf}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs"
+            className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download Cover Letter PDF</span>
+            <Download className="w-4 h-4" />
+            <span>Download PDF</span>
           </button>
         </div>
       </div>
 
-      {/* Tone Options */}
+      {/* Optional Tone Controls */}
       {onRegenerateTone && (
-        <div className="flex items-center space-x-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200 overflow-x-auto">
-          <span className="font-semibold text-slate-800 whitespace-nowrap flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Adjust Tone:
-          </span>
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <span className="text-xs font-semibold text-slate-500 whitespace-nowrap shrink-0">Tone:</span>
           {['Executive & Direct', 'Passionate & Technical', 'Concise Bulleted', 'Enthusiastic'].map((tone) => (
             <button
               key={tone}
+              type="button"
               onClick={() => onRegenerateTone(tone)}
               disabled={isGenerating}
-              className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
             >
               {tone}
             </button>
@@ -158,28 +154,19 @@ export const CoverLetterView: React.FC<CoverLetterViewProps> = ({
         </div>
       )}
 
-      {/* Cover Letter Content Body */}
-      <div className="relative bg-slate-50 border border-slate-200 text-slate-900 rounded-xl p-6 sm:p-8 font-serif leading-relaxed text-sm shadow-xs min-h-[350px]">
+      {/* Letter Document Body */}
+      <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 sm:p-8 min-h-[320px]">
         {isEditing ? (
           <textarea
             value={finalFormattedLetter}
             onChange={(e) => onUpdateText(e.target.value)}
-            className="w-full h-80 p-3 bg-white border border-indigo-300 rounded focus:ring-2 focus:ring-indigo-500 font-serif text-sm leading-relaxed"
+            className="w-full h-96 p-4 bg-white border border-blue-300 rounded-xl font-serif text-base sm:text-sm leading-relaxed text-slate-900"
           />
         ) : (
-          <div className="whitespace-pre-line text-slate-800">
+          <div className="whitespace-pre-line font-serif text-sm sm:text-[15px] leading-relaxed text-slate-800 max-w-3xl">
             {finalFormattedLetter}
           </div>
         )}
-
-        <div className="mt-4 flex justify-end">
-          <button
-            onClick={() => setIsEditing(!isEditing)}
-            className="text-xs font-sans text-indigo-700 hover:text-indigo-900 underline font-semibold"
-          >
-            {isEditing ? 'Save Edits' : 'Edit Letter Directly'}
-          </button>
-        </div>
       </div>
     </div>
   );

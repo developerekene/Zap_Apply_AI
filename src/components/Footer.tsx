@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  Zap,
-  Briefcase,
-  User,
-  ShieldCheck,
-  ListOrdered,
-  Crown,
-  ExternalLink,
-  Globe,
-  Heart
-} from 'lucide-react';
+import { Zap, ExternalLink, ArrowUpRight } from 'lucide-react';
 
 export type TabType = 'generator' | 'jobs' | 'profile' | 'ats' | 'tracker' | string;
 
@@ -24,218 +14,165 @@ export const Footer: React.FC<FooterProps> = ({
   setActiveTab,
   onOpenMembershipModal
 }) => {
+  const navigateTo = (tab: string) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const fastLinks = [
+    { id: 'generator', label: '1-Click Tailor Studio' },
+    { id: 'jobs', label: 'Direct Careers & Agencies' },
+    { id: 'profile', label: 'Master Profile Vault' },
+    { id: 'ats', label: 'ATS Keyword Audit' },
+    { id: 'tracker', label: 'Application Tracker' }
+  ];
+
   return (
-    <footer className="mt-16 bg-slate-900 border-t border-slate-800 text-slate-400 text-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8 pb-8 border-b border-slate-800">
-          {/* Brand & Mission */}
-          <div className="space-y-3 md:col-span-1">
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-indigo-600 text-white flex items-center justify-center font-black shadow-md shadow-indigo-500/20">
-                <Zap className="w-4 h-4 fill-white" />
-              </div>
-              <span className="text-lg font-black tracking-tight text-white">
-                Zap<span className="text-indigo-400">Apply</span>
+    <footer className="mt-16 sm:mt-24 bg-[#0B1120] text-slate-300 border-t border-slate-800/80 pb-24 md:pb-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-10 border-b border-slate-800/80">
+          {/* Brand Summary */}
+          <div className="sm:col-span-2 lg:col-span-4 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center">
+                <Zap className="w-4 h-4 fill-current" />
+              </span>
+              <span className="font-display text-lg font-extrabold tracking-tight text-white">
+                Zap<span className="text-blue-400">Apply</span>
               </span>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Automated ATS resume tailoring, direct company careers search, and specialist recruitment agency outreach for career advancement.
+            <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
+              Precision ATS resume tailoring, verified experience timelines, direct employer career matching, and specialist recruiter outreach in one workspace.
             </p>
           </div>
 
-          {/* Fast Links: Core Tools */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">
-              Fast Links: Tools
+          {/* Fast Links */}
+          <div className="lg:col-span-3 space-y-3">
+            <h4 className="font-display text-sm font-semibold text-white">
+              Fast links
             </h4>
-            <ul className="space-y-2">
+            <ul className="space-y-1">
+              {fastLinks.map((link) => (
+                <li key={link.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(link.id)}
+                    className={`min-h-[38px] inline-flex items-center text-sm transition-colors cursor-pointer ${
+                      activeTab === link.id
+                        ? 'text-blue-400 font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {link.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Membership Scheme */}
+          <div className="lg:col-span-3 space-y-3">
+            <h4 className="font-display text-sm font-semibold text-white">
+              Membership plans
+            </h4>
+            <ul className="space-y-1">
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveTab('generator');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 ${
-                    activeTab === 'generator' ? 'text-indigo-400 font-bold' : 'text-slate-400'
-                  }`}
+                  onClick={onOpenMembershipModal}
+                  className="min-h-[38px] inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors cursor-pointer"
                 >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>1-Click Tailor Studio</span>
+                  <span>Silver Mode</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-mono tabular-nums text-slate-300">Free</span>
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveTab('jobs');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 ${
-                    activeTab === 'jobs' ? 'text-indigo-400 font-bold' : 'text-slate-400'
-                  }`}
+                  onClick={onOpenMembershipModal}
+                  className="min-h-[38px] inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors cursor-pointer"
                 >
-                  <Briefcase className="w-3.5 h-3.5" />
-                  <span>Direct Careers & Agencies</span>
+                  <span>Gold Member</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-mono tabular-nums text-amber-400">£4.99/mo</span>
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveTab('profile');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 ${
-                    activeTab === 'profile' ? 'text-indigo-400 font-bold' : 'text-slate-400'
-                  }`}
+                  onClick={onOpenMembershipModal}
+                  className="min-h-[38px] inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors cursor-pointer"
                 >
-                  <User className="w-3.5 h-3.5" />
-                  <span>Master Profile Vault</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('ats');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 ${
-                    activeTab === 'ats' ? 'text-indigo-400 font-bold' : 'text-slate-400'
-                  }`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>ATS Keyword Optimizer</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('tracker');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 ${
-                    activeTab === 'tracker' ? 'text-indigo-400 font-bold' : 'text-slate-400'
-                  }`}
-                >
-                  <ListOrdered className="w-3.5 h-3.5" />
-                  <span>Application Pipeline</span>
+                  <span>Platinum VIP</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-mono tabular-nums text-purple-300">£9.99/mo</span>
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Fast Links: Memberships & Plans */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">
-              Membership Scheme
+          {/* Direct Job Portals */}
+          <div className="lg:col-span-2 space-y-3">
+            <h4 className="font-display text-sm font-semibold text-white">
+              Career portals
             </h4>
-            <ul className="space-y-2 text-slate-400">
+            <ul className="space-y-1">
               <li>
-                <button
-                  type="button"
-                  onClick={onOpenMembershipModal}
-                  className="hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 text-left"
+                <a
+                  href="https://www.linkedin.com/jobs"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors"
                 >
-                  <Crown className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Silver (Free Mode) — £0</span>
-                </button>
+                  <span>LinkedIn Jobs</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={onOpenMembershipModal}
-                  className="hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 text-left"
+                <a
+                  href="https://uk.indeed.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors"
                 >
-                  <Crown className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Gold Member — £4.99/mo</span>
-                </button>
+                  <span>Indeed UK</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={onOpenMembershipModal}
-                  className="hover:text-white transition-colors cursor-pointer flex items-center space-x-1.5 text-left"
+                <a
+                  href="https://ekenedilichukwu.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors"
                 >
-                  <Crown className="w-3.5 h-3.5 text-purple-400" />
-                  <span>Platinum VIP — £9.99/mo</span>
-                </button>
-              </li>
-              <li className="pt-1">
-                <button
-                  type="button"
-                  onClick={onOpenMembershipModal}
-                  className="text-xs font-black text-indigo-400 hover:text-indigo-300 underline cursor-pointer"
-                >
-                  View Full Plan Comparison &rarr;
-                </button>
+                  <span>Portfolio</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+                </a>
               </li>
             </ul>
-          </div>
-
-          {/* Direct Search Resources */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">
-              Job Hunting Resources
-            </h4>
-            <p className="text-[11.5px] text-slate-400 leading-relaxed">
-              Target direct hiring managers and specialized recruitment consultancies to bypass automated ATS filters and secure interviews faster.
-            </p>
-            <div className="pt-1 flex flex-wrap gap-2">
-              <a
-                href="https://www.linkedin.com/jobs"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition-colors"
-              >
-                <span>LinkedIn Jobs</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-              <a
-                href="https://uk.indeed.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition-colors"
-              >
-                <span>Indeed</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            </div>
           </div>
         </div>
 
-        {/* Bottom Bar: Copyright 2026 developerekene */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400 text-center sm:text-left">
-          <div className="flex items-center space-x-2">
-            <span>
-              Copyright &copy; 2026{' '}
-              <a
-                href="https://ekenedilichukwu.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-indigo-400 hover:text-indigo-300 hover:underline transition-colors"
-              >
-                developerekene
-              </a>
-              . All rights reserved.
-            </span>
-          </div>
-
-          <div className="flex items-center space-x-4 text-[11px] text-slate-400">
-            <span>Built and deployed completely with Google AI Studio</span>
-            <span>•</span>
+        {/* Bottom Copyright & Attribution */}
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-400 text-center sm:text-left">
+          <p>
+            Copyright &copy; 2026{' '}
             <a
               href="https://ekenedilichukwu.com"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-1 hover:text-white transition-colors"
+              className="font-semibold text-blue-400 hover:text-blue-300 underline-offset-4 hover:underline transition-colors"
             >
-              <span>Portfolio</span>
-              <ExternalLink className="w-2.5 h-2.5" />
+              developerekene
             </a>
-          </div>
+            . All rights reserved.
+          </p>
+
+          <p className="text-slate-400">
+            Built and deployed completely with Google AI Studio
+          </p>
         </div>
       </div>
     </footer>

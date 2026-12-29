@@ -422,20 +422,19 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
   return (
     <div className="space-y-4">
       {/* Control Action Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 p-3 rounded-xl shadow-xs">
-        <div className="flex items-center space-x-2 text-xs font-semibold text-slate-700">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-          <span>100% ATS Compliant Layout (Executive Single-Column Flow)</span>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white border border-slate-200/80 p-3.5 sm:p-4 rounded-2xl">
+        <div className="text-xs sm:text-sm font-semibold text-slate-700">
+          ATS-compliant executive single-column layout
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           {/* Density Selector */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700">
+          <div className="col-span-2 sm:col-span-1 flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
             <button
               type="button"
               onClick={() => setDensity('compact')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                density === 'compact' ? 'bg-white shadow-xs text-indigo-700 font-bold' : 'hover:text-slate-900'
+              className={`flex-1 sm:flex-none min-h-[36px] px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                density === 'compact' ? 'bg-white shadow-xs text-slate-950' : 'text-slate-600 hover:text-slate-900'
               }`}
               title="Compact spacing for tighter page budgeting"
             >
@@ -444,8 +443,8 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
             <button
               type="button"
               onClick={() => setDensity('standard')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                density === 'standard' ? 'bg-white shadow-xs text-indigo-700 font-bold' : 'hover:text-slate-900'
+              className={`flex-1 sm:flex-none min-h-[36px] px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                density === 'standard' ? 'bg-white shadow-xs text-slate-950' : 'text-slate-600 hover:text-slate-900'
               }`}
               title="Standard executive spacing"
             >
@@ -455,28 +454,31 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
 
           <button
             id="btn-copy-resume-text"
+            type="button"
             onClick={handleCopyText}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
           >
-            {copiedText ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-            <span>{copiedText ? 'Copied' : 'Copy Text'}</span>
+            {copiedText ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+            <span>{copiedText ? 'Copied' : 'Copy'}</span>
           </button>
 
           <button
             id="btn-print-resume"
+            type="button"
             onClick={handlePrint}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
             title="Print or Save as Vector PDF via Browser"
           >
-            <Printer className="w-3.5 h-3.5 text-slate-500" />
+            <Printer className="w-4 h-4 text-slate-500" />
             <span>Print</span>
           </button>
 
           <button
             id="btn-download-pdf"
+            type="button"
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="flex items-center space-x-2 px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+            className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             <span>{isGeneratingPdf ? 'Generating PDF...' : 'Download ATS PDF'}</span>
@@ -485,12 +487,12 @@ export const ResumePdfViewer: React.FC<ResumePdfViewerProps> = ({
       </div>
 
       {/* Actual Rendered ATS Resume Container */}
-      <div className="bg-slate-200/60 p-2 sm:p-6 rounded-2xl border border-slate-300 overflow-x-auto">
+      <div className="bg-slate-200/60 p-2 sm:p-6 rounded-2xl border border-slate-200 overflow-x-auto">
         <div
           ref={resumeRef}
           id="ats-resume-document"
-          className={`relative bg-white text-slate-900 w-full max-w-[780px] mx-auto rounded shadow-xl font-sans text-xs selection:bg-indigo-100 ${
-            density === 'compact' ? 'p-6 sm:p-8 leading-snug' : 'p-8 sm:p-10 leading-normal'
+          className={`relative bg-white text-slate-900 w-full max-w-[780px] mx-auto rounded shadow-lg font-sans text-xs selection:bg-blue-100 ${
+            density === 'compact' ? 'p-5 sm:p-8 leading-snug' : 'p-6 sm:p-10 leading-normal'
           }`}
           style={{ color: '#0f172a', fontFamily: 'Arial, Helvetica, sans-serif' }}
         >

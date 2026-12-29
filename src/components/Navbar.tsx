@@ -5,20 +5,16 @@ import {
   Target,
   Layers,
   ChevronDown,
-  Menu,
-  X,
   Briefcase,
   Crown,
-  Sparkles,
   User,
   LogOut,
-  LogIn,
-  UserPlus,
-  ShieldCheck
+  LogIn
 } from 'lucide-react';
 import { MembershipTier } from '../types';
 import { useAppSelector, useAppDispatch } from '../store';
 import { logoutUser } from '../store/userSlice';
+import { signOutFromFirebase } from '../firebase';
 
 interface NavbarProps {
   activeTab: string;
@@ -42,532 +38,327 @@ export const Navbar: React.FC<NavbarProps> = ({
   const dispatch = useAppDispatch();
   const { isAuthenticated, user } = useAppSelector((state) => state.user);
 
-  const [activeDropdown, setActiveDropdown] = useState<'resume' | 'profile' | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navRef = useRef<HTMLDivElement>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (navRef.current && !navRef.current.contains(event.target as Node)) {
-        setActiveDropdown(null);
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProfileMenuOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
-
-  const isResumeActive = activeTab === 'profile' || activeTab === 'ats';
 
   const handleSelectTab = (tabId: string) => {
     setActiveTab(tabId);
-    setActiveDropdown(null);
-    setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const navLinks = [
-    {
-      id: 'generator',
-      label: 'Tailor Studio',
-      shortLabel: 'Tailor',
-      description: '1-Click ATS Resume & Cover Letter Generator',
-      icon: Zap
-    },
-    {
-      id: 'jobs',
-      label: 'Job Matches',
-      shortLabel: 'Jobs',
-      description: 'AI Web Search for Matching Roles with Apply Links',
-      icon: Briefcase
-    },
-    {
-      id: 'profile',
-      label: 'Master Profile',
-      shortLabel: 'Profile',
-      description: 'Resume Experience, Skills & Strength Vault',
-      icon: FileText
-    },
-    {
-      id: 'ats',
-      label: 'ATS Keyword Match',
-      shortLabel: 'ATS Match',
-      description: 'Job Description Match & Gap Analyzer',
-      icon: Target
-    },
-    {
-      id: 'tracker',
-      label: 'Application Tracker',
-      shortLabel: 'Tracker',
-      description: 'Job Application Pipeline & Status Management',
-      icon: Layers
-    }
+    { id: 'generator', label: 'Tailor Studio', shortLabel: 'Tailor', icon: Zap },
+    { id: 'jobs', label: 'Job Matches', shortLabel: 'Jobs', icon: Briefcase },
+    { id: 'profile', label: 'Master Profile', shortLabel: 'Profile', icon: FileText },
+    { id: 'ats', label: 'ATS Audit', shortLabel: 'ATS', icon: Target },
+    { id: 'tracker', label: 'Tracker', shortLabel: 'Tracker', icon: Layers }
   ];
 
+  const tierLabel =
+    membershipTier === 'platinum'
+      ? 'Platinum'
+      : membershipTier === 'gold'
+      ? 'Gold'
+      : 'Silver';
+
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-slate-200 text-slate-900 shadow-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" ref={navRef}>
-        <div className="flex items-center justify-between h-16">
-          {/* Brand Logo */}
-          <div className="flex items-center space-x-2.5">
-            {/* Mobile Hamburger Toggle Button */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="md:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus:outline-none"
-              aria-label="Toggle navigation menu"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
+    <>
+      {/* Top Navigation Bar — Clean 3-Zone Contract */}
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
+          {/* Zone 1: Single-line Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => handleSelectTab('generator')}
+            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer group min-h-[44px]"
+          >
+            <span className="w-8 h-8 rounded-lg bg-[#0B1120] group-hover:bg-blue-600 transition-colors duration-200 flex items-center justify-center text-white">
+              <Zap className="w-4 h-4 fill-current" />
+            </span>
+            <span className="font-display font-extrabold text-lg tracking-tight text-slate-950">
+              Zap<span className="text-blue-600">Apply</span>
+            </span>
+          </button>
 
-            <div
-              className="flex items-center space-x-2.5 cursor-pointer select-none"
-              onClick={() => handleSelectTab('generator')}
-            >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 flex items-center justify-center text-white shadow-md">
-                <Zap className="w-5 h-5 fill-white text-white" />
-              </div>
-              <div>
-                <div className="flex items-center space-x-1.5">
-                  <span className="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">
-                    Zap<span className="text-indigo-600">.AI</span>
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 hidden sm:block">Automated ATS Resume Tailoring & Job Hunt Hub</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Grouped Desktop Navigation */}
-          <nav className="hidden md:flex items-center space-x-1 lg:space-x-2">
-            {/* Direct Primary Action: Tailor Studio */}
-            <button
-              id="nav-tab-generator"
-              onClick={() => handleSelectTab('generator')}
-              className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
-                activeTab === 'generator'
-                  ? 'bg-slate-900 text-white font-semibold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Zap className={`w-4 h-4 ${activeTab === 'generator' ? 'text-white' : 'text-indigo-600'}`} />
-              <span>Tailor Studio</span>
-            </button>
-
-            {/* Direct Primary Action: Job Matches */}
-            <button
-              id="nav-tab-jobs"
-              onClick={() => handleSelectTab('jobs')}
-              className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
-                activeTab === 'jobs'
-                  ? 'bg-slate-900 text-white font-semibold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Briefcase className={`w-4 h-4 ${activeTab === 'jobs' ? 'text-white' : 'text-slate-500'}`} />
-              <span>Job Matches</span>
-            </button>
-
-            {/* Dropdown 1: Resume & ATS Tools */}
-            <div className="relative">
-              <button
-                id="nav-dropdown-resume"
-                onClick={() => setActiveDropdown(activeDropdown === 'resume' ? null : 'resume')}
-                className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
-                  isResumeActive
-                    ? 'bg-slate-900 text-white font-semibold shadow-xs'
-                    : activeDropdown === 'resume'
-                    ? 'bg-slate-100 text-slate-900 font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <FileText className={`w-4 h-4 ${isResumeActive ? 'text-white' : 'text-slate-500'}`} />
-                <span>Resume Tools</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    activeDropdown === 'resume' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {activeDropdown === 'resume' && (
-                <div className="absolute left-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                  <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1">
-                    Resume Management
-                  </div>
-
-                  <button
-                    id="nav-item-profile"
-                    onClick={() => handleSelectTab('profile')}
-                    className={`w-full flex items-start space-x-3 px-3 py-2.5 hover:bg-slate-50 text-left transition-colors cursor-pointer ${
-                      activeTab === 'profile' ? 'bg-indigo-50/70 border-l-4 border-indigo-600' : ''
-                    }`}
-                  >
-                    <div className="p-2 rounded-lg bg-indigo-100 text-indigo-700 mt-0.5">
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900">Master Resume & Profile</div>
-                      <div className="text-xs text-slate-500">Edit experience, skills & strengths repository</div>
-                    </div>
-                  </button>
-
-                  <button
-                    id="nav-item-ats"
-                    onClick={() => handleSelectTab('ats')}
-                    className={`w-full flex items-start space-x-3 px-3 py-2.5 hover:bg-slate-50 text-left transition-colors cursor-pointer ${
-                      activeTab === 'ats' ? 'bg-indigo-50/70 border-l-4 border-indigo-600' : ''
-                    }`}
-                  >
-                    <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 mt-0.5">
-                      <Target className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900">ATS Keyword Optimizer</div>
-                      <div className="text-xs text-slate-500">Analyze job descriptions & gap keywords</div>
-                    </div>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Direct Tracker Link */}
-            <button
-              id="nav-tab-tracker"
-              onClick={() => handleSelectTab('tracker')}
-              className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
-                activeTab === 'tracker'
-                  ? 'bg-slate-900 text-white font-semibold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Layers className={`w-4 h-4 ${activeTab === 'tracker' ? 'text-white' : 'text-slate-500'}`} />
-              <span>Application Tracker</span>
-              {totalApplicationsCount > 0 && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-xs font-bold ${
-                    activeTab === 'tracker' ? 'bg-indigo-500 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {totalApplicationsCount}
-                </span>
-              )}
-            </button>
-          </nav>
-
-          {/* Right Action: Membership Badge & Profile Icon with Dropdown */}
-          <div className="flex items-center space-x-2">
-            {/* Membership Badge Button */}
-            {membershipTier === 'platinum' ? (
-              <button
-                type="button"
-                id="btn-membership-badge"
-                onClick={onOpenMembershipModal}
-                className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-700 text-white font-extrabold text-xs shadow-sm hover:opacity-95 transition-all cursor-pointer"
-                title="Manage Platinum VIP Membership"
-              >
-                <Crown className="w-3.5 h-3.5 text-amber-300" />
-                <span>Platinum VIP (£9.99)</span>
-              </button>
-            ) : membershipTier === 'gold' ? (
-              <button
-                type="button"
-                id="btn-membership-badge"
-                onClick={onOpenMembershipModal}
-                className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-extrabold text-xs shadow-sm hover:opacity-95 transition-all cursor-pointer"
-                title="Manage Gold Membership"
-              >
-                <Crown className="w-3.5 h-3.5 text-slate-950" />
-                <span>Gold Member (£4.99)</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                id="btn-membership-badge"
-                onClick={onOpenMembershipModal}
-                className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs shadow-xs transition-all cursor-pointer group"
-                title="View Membership Plans"
-              >
-                <span className="text-slate-300 font-semibold">Silver (Free)</span>
-                <span className="w-1 h-1 rounded-full bg-slate-500" />
-                <span className="text-amber-300 group-hover:text-amber-200">Upgrade</span>
-              </button>
-            )}
-
-            {/* Profile Icon Button & Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                id="btn-profile-dropdown"
-                onClick={() => setActiveDropdown(activeDropdown === 'profile' ? null : 'profile')}
-                className={`flex items-center space-x-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl border transition-all cursor-pointer ${
-                  isAuthenticated
-                    ? 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100'
-                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                }`}
-                aria-label="User Account Menu"
-              >
-                {isAuthenticated && user ? (
-                  <div className="flex items-center space-x-2">
-                    <img
-                      src={user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.email)}`}
-                      alt={user.firstName}
-                      className="w-6 h-6 rounded-lg bg-indigo-600 object-cover shrink-0"
-                    />
-                    <span className="text-xs font-bold text-slate-900 hidden lg:inline max-w-[100px] truncate">
-                      {user.firstName}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center space-x-1.5">
-                    <div className="w-6 h-6 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center">
-                      <User className="w-3.5 h-3.5" />
-                    </div>
-                    <span className="text-xs font-bold text-slate-800 hidden sm:inline">Profile</span>
-                  </div>
-                )}
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${activeDropdown === 'profile' ? 'rotate-180' : ''}`} />
-              </button>
-
-              {/* Profile Dropdown Menu */}
-              {activeDropdown === 'profile' && (
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                  {isAuthenticated && user ? (
-                    <>
-                      {/* User Summary Header */}
-                      <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
-                        <div className="flex items-center space-x-2.5">
-                          <img
-                            src={user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.email)}`}
-                            alt={user.firstName}
-                            className="w-9 h-9 rounded-xl bg-indigo-600 object-cover"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-black text-slate-900 truncate">
-                              {user.firstName} {user.lastName}
-                            </p>
-                            <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
-                            <span className="inline-block mt-0.5 text-[9px] font-black uppercase px-2 py-0.2 rounded bg-indigo-100 text-indigo-800">
-                              {user.membershipTier} Member
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Dropdown Options for Logged-In User */}
-                      <div className="p-1 space-y-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            onOpenProfileDetailsModal();
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-900 transition-colors text-left cursor-pointer"
-                        >
-                          <User className="w-4 h-4 text-indigo-600" />
-                          <span>View Account Details</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            onOpenMembershipModal();
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-900 transition-colors text-left cursor-pointer"
-                        >
-                          <Crown className="w-4 h-4 text-amber-500" />
-                          <span>Upgrade Membership</span>
-                        </button>
-
-                        <div className="border-t border-slate-100 my-1" />
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            dispatch(logoutUser());
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
-                        >
-                          <LogOut className="w-4 h-4 text-rose-600" />
-                          <span>Log Out</span>
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      {/* Dropdown Options for Guest User */}
-                      <div className="px-4 py-2 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Account Access
-                      </div>
-
-                      <div className="p-1 space-y-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            onOpenAuthModal('login');
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 hover:bg-indigo-50 hover:text-indigo-900 transition-colors text-left cursor-pointer"
-                        >
-                          <LogIn className="w-4 h-4 text-indigo-600" />
-                          <span>Log In</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            onOpenAuthModal('signup');
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 hover:bg-indigo-50 hover:text-indigo-900 transition-colors text-left cursor-pointer"
-                        >
-                          <UserPlus className="w-4 h-4 text-emerald-600" />
-                          <span>Sign Up (Free)</span>
-                        </button>
-
-                        <div className="border-t border-slate-100 my-1" />
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            onOpenMembershipModal();
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 hover:bg-amber-50 hover:text-amber-900 transition-colors text-left cursor-pointer"
-                        >
-                          <Crown className="w-4 h-4 text-amber-500" />
-                          <span>Upgrade Membership</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Expandable Drawer Menu */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-100 py-3 space-y-1 bg-white animate-in slide-in-from-top-2 duration-200">
-            <div className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Navigate Zap.AI Hub
-            </div>
+          {/* Zone 2: 5 Clean Single-Line Text Navigation Links (Desktop) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-6 lg:gap-8"
+          >
             {navLinks.map((link) => {
-              const Icon = link.icon;
               const isActive = activeTab === link.id;
               return (
                 <button
                   key={link.id}
+                  id={`nav-tab-${link.id}`}
+                  type="button"
                   onClick={() => handleSelectTab(link.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition-all ${
+                  className={`relative py-2 text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                     isActive
-                      ? 'bg-indigo-50 text-indigo-700 font-bold border border-indigo-200/60 shadow-xs'
-                      : 'text-slate-700 hover:bg-slate-50'
+                      ? 'text-slate-950 font-semibold'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
-                  <div className="flex items-center space-x-3">
-                    <div className={`p-2 rounded-lg ${isActive ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold">{link.label}</div>
-                      <div className="text-xs text-slate-500">{link.description}</div>
-                    </div>
-                  </div>
+                  <span>{link.label}</span>
+                  {link.id === 'tracker' && totalApplicationsCount > 0 && (
+                    <span className="font-mono tabular-nums text-xs text-blue-600 font-semibold">
+                      ({totalApplicationsCount})
+                    </span>
+                  )}
+                  <span
+                    className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full transition-opacity duration-200 ${
+                      isActive ? 'bg-blue-600 opacity-100' : 'opacity-0'
+                    }`}
+                  />
                 </button>
               );
             })}
+          </nav>
 
-            {/* Mobile Auth & Membership Actions */}
-            <div className="pt-2 px-3 space-y-2">
-              {!isAuthenticated ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenAuthModal('login');
-                    }}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs text-center cursor-pointer"
-                  >
-                    Log In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenAuthModal('signup');
-                    }}
-                    className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs text-center cursor-pointer shadow-xs"
-                  >
-                    Sign Up
-                  </button>
-                </div>
+          {/* Zone 3: Right-End Account Profile Trigger & Dropdown */}
+          <div className="relative flex items-center shrink-0" ref={profileRef}>
+            <button
+              type="button"
+              id="btn-profile-dropdown"
+              onClick={() => setProfileMenuOpen((prev) => !prev)}
+              aria-expanded={profileMenuOpen}
+              aria-haspopup="menu"
+              aria-label="Account and membership menu"
+              className="flex items-center gap-2.5 min-h-[44px] pl-2 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {isAuthenticated && user ? (
+                <>
+                  <img
+                    src={
+                      user.avatarUrl ||
+                      `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.email)}`
+                    }
+                    alt={user.firstName}
+                    referrerPolicy="no-referrer"
+                    className="w-7 h-7 rounded-lg bg-slate-100 object-cover shrink-0"
+                  />
+                  <span className="text-sm font-semibold text-slate-900 max-w-[100px] truncate hidden sm:inline">
+                    {user.firstName}
+                  </span>
+                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenProfileDetailsModal();
-                  }}
-                  className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs cursor-pointer"
-                >
-                  <User className="w-4 h-4 text-indigo-600" />
-                  <span>View Account Details ({user?.firstName})</span>
-                </button>
+                <>
+                  <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4" />
+                  </span>
+                  <span className="text-sm font-semibold text-slate-800 hidden sm:inline">
+                    Account
+                  </span>
+                </>
               )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenMembershipModal();
-                  setMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl font-bold text-xs shadow-xs cursor-pointer ${
+              <span className="hidden lg:inline text-xs font-medium text-slate-400">·</span>
+              <span
+                className={`hidden lg:inline text-xs font-semibold ${
                   membershipTier === 'platinum'
-                    ? 'bg-purple-700 text-white'
+                    ? 'text-purple-700'
                     : membershipTier === 'gold'
-                    ? 'bg-amber-500 text-slate-950 font-black'
-                    : 'bg-slate-900 text-white'
+                    ? 'text-amber-700'
+                    : 'text-slate-600'
                 }`}
               >
-                <Crown className="w-4 h-4 text-amber-300" />
-                <span>
-                  {membershipTier === 'platinum'
-                    ? 'Platinum VIP Active (£9.99/mo)'
-                    : membershipTier === 'gold'
-                    ? 'Gold Member Active (£4.99/mo)'
-                    : 'Silver (Free Mode) — Upgrade'}
-                </span>
-              </button>
-            </div>
-          </div>
-        )}
+                {tierLabel}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                  profileMenuOpen ? 'rotate-180 text-slate-700' : ''
+                }`}
+              />
+            </button>
 
-        {/* Mobile Persistent Bottom Tab Bar */}
-        <div className="flex md:hidden border-t border-slate-200 py-1.5 items-center justify-around bg-white">
+            {/* Profile Dropdown Menu */}
+            {profileMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200 overflow-hidden z-50"
+              >
+                {isAuthenticated && user ? (
+                  <>
+                    <div className="px-4 py-3.5 bg-slate-50 border-b border-slate-200/80">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={
+                            user.avatarUrl ||
+                            `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.email)}`
+                          }
+                          alt={user.firstName}
+                          referrerPolicy="no-referrer"
+                          className="w-10 h-10 rounded-xl bg-white border border-slate-200 object-cover shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-950 truncate">
+                            {user.firstName} {user.lastName}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">{user.email}</p>
+                          <p className="text-xs font-medium text-blue-700 mt-0.5">
+                            {tierLabel} plan
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-2 space-y-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenProfileDetailsModal();
+                        }}
+                        className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors text-left cursor-pointer"
+                      >
+                        <User className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span>Account details</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenMembershipModal();
+                        }}
+                        className="w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-amber-50 hover:text-amber-950 transition-colors text-left cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>Upgrade membership</span>
+                        </span>
+                        <span className="text-xs font-mono tabular-nums text-amber-700 font-semibold">
+                          {membershipTier === 'silver' ? '£4.99+' : tierLabel}
+                        </span>
+                      </button>
+
+                      <div className="my-1 border-t border-slate-100" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={async () => {
+                          setProfileMenuOpen(false);
+                          try {
+                            await signOutFromFirebase();
+                          } catch (err) {
+                            console.error('Sign out error:', err);
+                          }
+                          dispatch(logoutUser());
+                        }}
+                        className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4 text-rose-600 shrink-0" />
+                        <span>Log out</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-2 space-y-1">
+                    <div className="px-3 py-2 border-b border-slate-100 mb-1">
+                      <p className="text-sm font-bold text-slate-950">Welcome to ZapApply</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Sign in to upload your CV and save applications.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        onOpenAuthModal('login');
+                      }}
+                      className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-900 hover:bg-slate-50 transition-colors text-left cursor-pointer"
+                    >
+                      <LogIn className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>Sign in with Google</span>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-100" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        onOpenMembershipModal();
+                      }}
+                      className="w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-slate-800 hover:bg-amber-50 hover:text-amber-950 transition-colors text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Upgrade membership</span>
+                      </span>
+                      <span className="text-xs font-mono tabular-nums font-semibold text-amber-700">
+                        £4.99
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
+      >
+        <div className="grid grid-cols-5 items-center h-16 px-1">
           {navLinks.map((link) => {
             const Icon = link.icon;
             const isActive = activeTab === link.id;
             return (
               <button
                 key={link.id}
+                type="button"
                 onClick={() => handleSelectTab(link.id)}
-                className={`relative flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-xl transition-all ${
-                  isActive ? 'text-indigo-600 font-extrabold' : 'text-slate-500 hover:text-slate-800'
+                className={`relative flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl transition-colors duration-150 cursor-pointer ${
+                  isActive ? 'text-blue-600' : 'text-slate-500 active:text-slate-900'
                 }`}
               >
-                <div className={`p-1.5 rounded-xl transition-colors ${isActive ? 'bg-indigo-50 text-indigo-600' : ''}`}>
-                  <Icon className="w-4 h-4" />
-                </div>
-                <span className="text-[10px] tracking-tight mt-0.5 leading-none">{link.shortLabel}</span>
+                <span className="relative flex items-center justify-center">
+                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
+                  {link.id === 'tracker' && totalApplicationsCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] font-mono tabular-nums font-semibold flex items-center justify-center">
+                      {totalApplicationsCount > 9 ? '9+' : totalApplicationsCount}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`text-[11px] leading-none mt-1.5 whitespace-nowrap ${
+                    isActive ? 'font-bold text-blue-600' : 'font-medium text-slate-600'
+                  }`}
+                >
+                  {link.shortLabel}
+                </span>
               </button>
             );
           })}
         </div>
-      </div>
-    </header>
+      </nav>
+    </>
   );
 };
